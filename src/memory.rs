@@ -29,9 +29,12 @@
 //! | `_DSC1027.ARW` (clean) | 10.5 MP | 460 MiB | 39.5 |
 //!
 //! The spread is not noise and not resolution: it is `chroma::apply`, which
-//! allocates a full-resolution `chroma` (12 B/px), `luma` (4 B/px) and
-//! `scratch` (12 B/px) plus the guided stage's `guide` and per-channel `plane`
-//! (4 B/px each) — and which runs only on frames noisy enough to need it. The
+//! at the time allocated full-resolution `chroma` (12 B/px), `luma` (4 B/px),
+//! `scratch` (12 B/px), `guide` and a per-channel `plane` (4 B/px each).
+//! The later denoising optimization removes that channel plane and reuses luma
+//! filter intermediates. Keep this measured budget until a new corpus RSS sweep
+//! establishes the combined peak; isolated buffer savings do not re-fit it.
+//! Chroma runs only on frames noisy enough to need it. The historical
 //! sweep is sharply bimodal for that reason: every frame the chroma stage
 //! engages on lands in 60.3–60.7 B/px whatever its size or source, and every
 //! frame it does not lands in 39.5–42.5. Two frames of identical dimensions

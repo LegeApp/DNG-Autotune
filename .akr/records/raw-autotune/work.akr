@@ -374,6 +374,37 @@ record raw-autotune.work.goal/1 : work {
     }
 }
 
+record raw-autotune.work.guided-chroma-pass-fusion/1 : work {
+    title "Remove full-resolution channel copies and redundant guided-chroma output passes"
+    state superseded
+    intent """
+        Simplify guided chroma denoising to reduce CPU work and temporary memory while preserving pixel results and reports. Downsample interleaved channels directly and fuse coefficient evaluation and luminance reprojection. Verify exact equivalence against the previous implementation, measure isolated filter performance, and run the project regression gates.
+        """
+    author "GitHub Uploader"
+}
+
+record raw-autotune.work.guided-chroma-pass-fusion/2 : work {
+    title "Reduce denoising copies, output passes and shared-counter contention"
+    state superseded
+    intent """
+        Simplify chroma and luma denoising to reduce CPU work and temporary memory while preserving pixel results and reports. Downsample interleaved chroma directly and fuse coefficient evaluation and luminance reprojection. Replace luma per-pixel shared atomic report counters with exact wrapping integer reductions. Verify equivalence against previous implementations, measure isolated filter performance, and run project regression gates.
+        """
+    supersedes [ @raw-autotune.work.guided-chroma-pass-fusion/1 ]
+    author "GitHub Uploader"
+}
+
+record raw-autotune.work.guided-chroma-pass-fusion/3 : work {
+    title "Reduce denoising copies, output passes and shared-counter contention"
+    state completed
+    intent """
+        Simplify chroma and luma denoising to reduce CPU work and temporary memory while preserving pixel results and reports. Downsample interleaved chroma directly and fuse coefficient evaluation and luminance reprojection. Replace luma per-pixel shared atomic report counters with exact wrapping integer reductions. Verify equivalence against previous implementations, measure isolated filter performance, and run project regression gates.
+        """
+    note "The implemented luma fit also reuses mean-square/variance/slope, mean/intercept and output planes, and releases consumed intermediates. The benchmark and frozen reference implementations are retained with the code. The full-pipeline memory budget remains unchanged."
+    supersedes [ @raw-autotune.work.guided-chroma-pass-fusion/2 ]
+    verified_by [ @raw-autotune.evidence.denoising-performance-and-equivalence-20260906/1 ]
+    author "GitHub Uploader"
+}
+
 record raw-autotune.work.harmonic-highlight-default-promotion/1 : work {
     title "Promote the accepted harmonic highlight path to the automatic profile"
     state completed
@@ -2926,6 +2957,104 @@ record raw-autotune.work.validation-plan/1 : work {
             - **All slices:** `cargo test --release` (currently ~83 tests) and `cargo clippy --lib --bins --release` per `CLAUDE.md`. No `cargo fmt` or ad-hoc linter substitutes. OOM budget respected: `tools/` harnesses need no `--jobs` override (per `src/localtone.rs` note, local-tone memory peaks below chroma-denoise which `--jobs auto` already budgets).
             """
     }
+}
+
+record raw-autotune.work.warm-light-blackouts/1 : work {
+    title "Correct dark colour patches around warm bright lights"
+    state superseded
+    scope [ path "src/*", path "tests/*" ]
+    intent """
+        Reproduce the user's dark blue/black patches near warm lights in _DSC1190 and _DSC1219, isolate the responsible render stage before JPEG XL encoding, and correct it without regressing ordinary scenes or accepted sky highlights. Preserve existing unrelated working-tree changes.
+        """
+    acceptance {
+        check checks {
+            statement """
+                Relevant Rust tests, formatting, and AKR build/check pass; any existing failures are documented.
+                """
+            method command
+        }
+        check regression {
+            statement """
+                A regression test exercises the identified defect and passes after failing on the original implementation.
+                """
+            method command
+        }
+        check reproduction {
+            statement """
+                Original RAW inputs reproduce the supplied patches before JPEG XL encoding, and corrected renders remove the same patches.
+                """
+            method observation
+        }
+    }
+}
+
+record raw-autotune.work.warm-light-blackouts/2 : work {
+    title "Correct dark colour patches around warm bright lights"
+    state superseded
+    scope [ path "src/*", path "tests/*" ]
+    intent """
+        Reproduce the user's dark blue/black patches near warm lights in _DSC1190 and _DSC1219, isolate the responsible render stage before JPEG XL encoding, and correct it without regressing ordinary scenes or accepted sky highlights. Preserve existing unrelated working-tree changes.
+        """
+    note """
+        2026-10-06: FFmpeg decoded both supplied JXL samples; visible dark blue/cyan patches cluster around warm lights. Current debug-release binary built successfully. No rendering code changed. Exact _DSC1190/_DSC1219 RAW originals were not found under /home/dk, /mnt, or mounted templaros home; user-provided /mnt/Samsung980_1TB/DCIM/to-deal-with-june2026/DCIM/100MSDCF ends at _DSC1140.ARW. Await exact original input paths (and producing settings if available) to build a pre-encoder reproduction. Retained .agent/scratch/blackouts contains decoded previews and build log. Existing unrelated working-tree edits must remain untouched.
+        """
+    acceptance {
+        check checks {
+            statement """
+                Relevant Rust tests, formatting, and AKR build/check pass; any existing failures are documented.
+                """
+            method command
+        }
+        check regression {
+            statement """
+                A regression test exercises the identified defect and passes after failing on the original implementation.
+                """
+            method command
+        }
+        check reproduction {
+            statement """
+                Original RAW inputs reproduce the supplied patches before JPEG XL encoding, and corrected renders remove the same patches.
+                """
+            method observation
+        }
+    }
+    supersedes [ @raw-autotune.work.warm-light-blackouts/1 ]
+}
+
+record raw-autotune.work.warm-light-blackouts/3 : work {
+    title "Correct dark colour patches around warm bright lights"
+    state completed
+    scope [ path "src/*", path "tests/*" ]
+    intent """
+        Reproduce the user's dark blue/black patches near warm lights in _DSC1190 and _DSC1219, isolate the responsible render stage before JPEG XL encoding, and correct it without regressing ordinary scenes or accepted sky highlights. Preserve existing unrelated working-tree changes.
+        """
+    note """
+        Originals located on newly inserted SD card /media/dk/disk/DCIM/100MSDCF: both _DSC1190/_DSC1219 ARW and camera JPG are available. Proceed with pre-encoder reproduction and stage attribution. Retained .agent/scratch/blackouts holds diagnostics. Preserve pre-existing unrelated edits.
+        """
+    acceptance {
+        check checks {
+            statement """
+                Relevant Rust tests, formatting, and AKR build/check pass; any existing failures are documented.
+                """
+            method command
+            verified_by [ @raw-autotune.evidence.warm-light-blackouts-validation-20261006/1 ]
+        }
+        check regression {
+            statement """
+                A regression test exercises the identified defect and passes after failing on the original implementation.
+                """
+            method command
+            verified_by [ @raw-autotune.evidence.warm-light-blackouts-regression-20261006/1 ]
+        }
+        check reproduction {
+            statement """
+                Original RAW inputs reproduce the supplied patches before JPEG XL encoding, and corrected renders remove the same patches.
+                """
+            method observation
+            verified_by [ @raw-autotune.evidence.warm-light-blackouts-originals-20261006/1 ]
+        }
+    }
+    supersedes [ @raw-autotune.work.warm-light-blackouts/2 ]
 }
 
 record raw-autotune.work.white-blowout-testing-apparatus-import/1 : work {

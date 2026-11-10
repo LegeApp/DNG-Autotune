@@ -197,15 +197,17 @@ fn sampled_percentile(values: &[f32], percentile: f32) -> f32 {
 /// Returns the smoothed plane in the same EV units as the input, and the
 /// `epsilon` it chose (for the sidecar).
 fn guided_ev(ev: &[f32], width: usize, height: usize, radius: usize) -> (Vec<f32>, f32) {
-    let mean = box_blur_plane(ev, width, height, radius);
+    let mut mean = box_blur_plane(ev, width, height, radius);
     let squared: Vec<f32> = ev.par_iter().map(|v| v * v).collect();
-    let mean_squared = box_blur_plane(&squared, width, height, radius);
+    let mut variance = box_blur_plane(&squared, width, height, radius);
+    drop(squared);
 
-    let variance: Vec<f32> = mean_squared
-        .par_iter()
+    // Each intermediate is dead after the next fit step. Reuse its plane
+    // instead of retaining full-size mean-square, variance and slope copies.
+    variance
+        .par_iter_mut()
         .zip(&mean)
-        .map(|(mean_sq, mean)| (mean_sq - mean * mean).max(0.0))
-        .collect();
+        .for_each(|(mean_sq, mean)| *mean_sq = (*mean_sq - mean * mean).max(0.0));
 
     // Calibrate the regularisation to the noise the frame actually shows: the
     // low percentile of the local variance is the flat-region grain, and a real
@@ -213,25 +215,27 @@ fn guided_ev(ev: &[f32], width: usize, height: usize, radius: usize) -> (Vec<f32
     let noise_variance = sampled_percentile(&variance, NOISE_FLOOR_PERCENTILE);
     let epsilon = (NOISE_EPS_MULTIPLE * noise_variance).max(MIN_EPS);
 
-    let slope: Vec<f32> = variance
-        .par_iter()
-        .map(|variance| variance / (variance + epsilon))
-        .collect();
-    let intercept: Vec<f32> = slope
-        .par_iter()
-        .zip(&mean)
-        .map(|(a, mean)| (1.0 - a) * mean)
-        .collect();
+    variance
+        .par_iter_mut()
+        .for_each(|v| *v = *v / (*v + epsilon));
+    let slope = variance;
+    mean.par_iter_mut().zip(&slope).for_each(|(mean, a)| {
+        let intercept = (1.0 - a) * *mean;
+        *mean = intercept;
+    });
+    let intercept = mean;
 
     let mean_slope = box_blur_plane(&slope, width, height, radius);
+    drop(slope);
     let mean_intercept = box_blur_plane(&intercept, width, height, radius);
+    drop(intercept);
 
-    let smoothed = mean_slope
-        .par_iter()
+    let mut smoothed = mean_slope;
+    smoothed
+        .par_iter_mut()
         .zip(&mean_intercept)
         .zip(ev)
-        .map(|((a, b), value)| a * value + b)
-        .collect();
+        .for_each(|((a, b), value)| *a = *a * value + b);
     (smoothed, epsilon)
 }
 
@@ -270,38 +274,44 @@ pub fn apply(
 
     // Apply the luminance change as a single additive delta to all three
     // channels, which preserves `rgb - Y` — the colour — exactly.
-    let mean_abs_correction_ev = std::sync::atomic::AtomicU64::new(0);
-    let counted = std::sync::atomic::AtomicU64::new(0);
-    image
+    // The report already quantizes each correction to integer micro-EV.
+    // Sum locally and reduce: integer addition is scheduling-independent,
+    // without two contended atomic updates for every processed pixel.
+    let (mean_abs_correction_ev, counted) = image
         .pixels
         .par_iter_mut()
         .zip(luma.par_iter())
         .zip(ev.par_iter())
         .zip(smoothed.par_iter())
-        .for_each(|(((pixel, y), ev), smoothed)| {
-            if *y <= LUMA_FLOOR || !y.is_finite() {
-                return;
-            }
-            let target_ev = ev + blend * (smoothed - ev);
-            let new_y = MID_GRAY * target_ev.exp2();
-            if !new_y.is_finite() {
-                return;
-            }
-            let delta = new_y - *y;
-            pixel[0] += delta;
-            pixel[1] += delta;
-            pixel[2] += delta;
-            mean_abs_correction_ev.fetch_add(
-                ((target_ev - ev).abs() * 1.0e6) as u64,
-                std::sync::atomic::Ordering::Relaxed,
-            );
-            counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        });
+        .fold(
+            || (0u64, 0u64),
+            |(sum, count), (((pixel, y), ev), smoothed)| {
+                if *y <= LUMA_FLOOR || !y.is_finite() {
+                    return (sum, count);
+                }
+                let target_ev = ev + blend * (smoothed - ev);
+                let new_y = MID_GRAY * target_ev.exp2();
+                if !new_y.is_finite() {
+                    return (sum, count);
+                }
+                let delta = new_y - *y;
+                pixel[0] += delta;
+                pixel[1] += delta;
+                pixel[2] += delta;
+                // Match AtomicU64::fetch_add even for pathological overflow.
+                (
+                    sum.wrapping_add(((target_ev - ev).abs() * 1.0e6) as u64),
+                    count.wrapping_add(1),
+                )
+            },
+        )
+        .reduce(
+            || (0u64, 0u64),
+            |(a, n), (b, m)| (a.wrapping_add(b), n.wrapping_add(m)),
+        );
 
-    let counted = counted.load(std::sync::atomic::Ordering::Relaxed).max(1);
-    let mean_abs_correction_ev =
-        (mean_abs_correction_ev.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1.0e6)
-            / counted as f32;
+    let counted = counted.max(1);
+    let mean_abs_correction_ev = (mean_abs_correction_ev as f32 / 1.0e6) / counted as f32;
 
     Some(LumaDenoiseReport {
         strength,
@@ -315,6 +325,36 @@ pub fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod reference {
+        include!("../tests/support/luma_reference.rs");
+    }
+
+    #[test]
+    fn local_report_totals_match_atomic_reference() {
+        for threads in [1, 8] {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap()
+                .install(|| {
+                    for (width, height, base) in [(2, 2, 0.0), (39, 31, 0.01), (128, 96, 0.18)] {
+                        let mut actual = grainy(width, height, base, 0.03);
+                        let mut expected = actual.clone();
+                        let expected_report =
+                            reference::apply(&mut expected, Some(1.0), 1.0).unwrap();
+                        let actual_report = apply(&mut actual, Some(1.0), 1.0).unwrap();
+                        for (actual, expected) in actual.pixels.iter().zip(&expected.pixels) {
+                            assert_eq!(actual.map(f32::to_bits), expected.map(f32::to_bits));
+                        }
+                        assert_eq!(
+                            serde_json::to_value(actual_report).unwrap(),
+                            serde_json::to_value(expected_report).unwrap()
+                        );
+                    }
+                });
+        }
+    }
 
     fn image_from(width: usize, height: usize, pixels: Vec<[f32; 3]>) -> LinearImage {
         LinearImage::new(width, height, pixels).unwrap()

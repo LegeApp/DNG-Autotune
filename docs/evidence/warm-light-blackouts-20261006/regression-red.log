@@ -1,0 +1,19 @@
+   Compiling raw-autotune v0.1.19 (/media/dk/templaros-root/@home/dk/rust-projects/raw-autotune)
+    Finished `debug-release` profile [optimized + debuginfo] target(s) in 37.82s
+     Running unittests src/lib.rs (target/debug-release/deps/raw_autotune-031c314950670e4e)
+
+running 1 test
+
+thread 'chroma::tests::warm_light_does_not_turn_its_surround_cyan' panicked at src/chroma.rs:536:13:
+warm light inverted at 0: [0.01, 0.01, 0.01] -> [-0.032416135, 0.018717423, 0.04854527]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test chroma::tests::warm_light_does_not_turn_its_surround_cyan ... FAILED
+
+failures:
+
+failures:
+    chroma::tests::warm_light_does_not_turn_its_surround_cyan
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 392 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

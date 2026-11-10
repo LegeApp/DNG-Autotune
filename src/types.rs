@@ -187,11 +187,11 @@ impl Preset {
 ///
 /// `archive` is today's unattended path and must not move pixels. The other
 /// variants expand to explicit flags; they are not promotions into
-/// `archive-auto-v8`.
+/// `archive-auto-v9`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum FeatureBundle {
-    /// Current archive-auto-v8 defaults. No extra operators.
+    /// Current archive-auto-v9 defaults. No extra operators.
     #[default]
     Archive,
     /// Observational models: `--semantic --illuminant --scene-classify`.
@@ -454,13 +454,10 @@ pub struct RunOptions {
 }
 
 impl RunOptions {
-    /// `v6` adds the archive-speed spatial-highlight floor: a frame whose
-    /// clipped CFA fraction is below
-    /// [`crate::raw_highlight::DEFAULT_SPATIAL_CLIPPED_FLOOR`] develops on the
-    /// post-demosaic `Current` estimator instead of the harmonic solver. That
-    /// deliberately moves default rendered pixels on frames with essentially no
-    /// clipping, so the profile version advances with it.
-    pub const AUTO_PROFILE_VERSION: &'static str = "archive-auto-v8";
+    /// `v9` puts guided chroma denoising in the same compressed domain as its
+    /// luminance guide, preventing cyan/black surrounds around bright warm
+    /// lights. Guided-denoised pixels change; the box-only and inert paths do not.
+    pub const AUTO_PROFILE_VERSION: &'static str = "archive-auto-v9";
 
     /// Whether this run will load an ONNX graph.
     ///

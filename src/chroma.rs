@@ -38,6 +38,14 @@
 //!
 //! Below [`INERT_SNR10_EV`] the filter allocates nothing and returns `None`, so
 //! every base-ISO frame renders exactly as it did before this module existed.
+//!
+//! The guided path filters `(rgb - Y) / (max(Y, 0) + MID_GRAY)`, in the
+//! same compressed domain as its luminance guide, and restores that scale
+//! before recomposition. Fitting unbounded linear colour differences against
+//! the bounded guide lets bright lamps drive negative intercepts, turning
+//! their neutral or warm surrounds cyan. Compressing both sides together
+//! keeps a constant-chromaticity light ramp affine in the guide. The positive
+//! denominator also avoids amplifying sub-black noise near zero luminance.
 
 use crate::analyze::luminance;
 use crate::types::LinearImage;
@@ -212,11 +220,12 @@ fn box_blur_plane(plane: &[f32], width: usize, height: usize, radius: usize) -> 
 
 /// Box-average a plane down by `factor`, discarding any ragged final rows and
 /// columns. Deterministic and exact for a given input.
-fn downsample(
-    plane: &[f32],
+fn downsample<T: Sync>(
+    plane: &[T],
     width: usize,
     height: usize,
     factor: usize,
+    value: impl Fn(&T) -> f32 + Sync,
 ) -> (Vec<f32>, usize, usize) {
     let small_width = width / factor;
     let small_height = height / factor;
@@ -229,7 +238,7 @@ fn downsample(
                 let mut sum = 0.0f32;
                 for dy in 0..factor {
                     for dx in 0..factor {
-                        sum += plane[(y * factor + dy) * width + (x * factor + dx)];
+                        sum += value(&plane[(y * factor + dy) * width + (x * factor + dx)]);
                     }
                 }
                 *out = sum / (factor * factor) as f32;
@@ -311,7 +320,8 @@ fn guided_chroma(
     }
 
     let guide: Vec<f32> = luma.iter().map(|y| guide_value(*y)).collect();
-    let (small_guide, small_width, small_height) = downsample(&guide, width, height, factor);
+    let (small_guide, small_width, small_height) =
+        downsample(&guide, width, height, factor, |g| *g);
     let small_radius = (radius / factor).max(1);
 
     let mean_guide = box_blur_plane(&small_guide, small_width, small_height, small_radius);
@@ -323,10 +333,14 @@ fn guided_chroma(
         .zip(&mean_guide)
         .map(|(squared, mean)| (squared - mean * mean).max(0.0))
         .collect();
+    drop(guide_squared);
+    drop(mean_guide_squared);
 
-    for channel in 0..3 {
-        let plane: Vec<f32> = chroma.iter().map(|c| c[channel]).collect();
-        let (small_plane, _, _) = downsample(&plane, width, height, factor);
+    // Read each channel directly from the interleaved image: materializing a
+    // full-resolution plane solely to downsample it costs 4 bytes per pixel.
+    // Keep only the small coefficient pairs for a single output pass below.
+    let coefficients: [(Vec<f32>, Vec<f32>); 3] = std::array::from_fn(|channel| {
+        let (small_plane, _, _) = downsample(chroma, width, height, factor, |c| c[channel]);
         let mean_plane = box_blur_plane(&small_plane, small_width, small_height, small_radius);
         let cross: Vec<f32> = small_guide
             .iter()
@@ -353,29 +367,28 @@ fn guided_chroma(
 
         let mean_slope = box_blur_plane(&slope, small_width, small_height, small_radius);
         let mean_intercept = box_blur_plane(&intercept, small_width, small_height, small_radius);
+        (mean_slope, mean_intercept)
+    });
 
-        output
-            .par_chunks_exact_mut(width)
-            .enumerate()
-            .for_each(|(y, row)| {
-                for (x, out) in row.iter_mut().enumerate() {
-                    let a = sample_bilinear(&mean_slope, small_width, small_height, x, y, factor);
+    output
+        .par_chunks_exact_mut(width)
+        .enumerate()
+        .for_each(|(y, row)| {
+            for (x, out) in row.iter_mut().enumerate() {
+                for (channel, (mean_slope, mean_intercept)) in coefficients.iter().enumerate() {
+                    let a = sample_bilinear(mean_slope, small_width, small_height, x, y, factor);
                     let b =
-                        sample_bilinear(&mean_intercept, small_width, small_height, x, y, factor);
+                        sample_bilinear(mean_intercept, small_width, small_height, x, y, factor);
                     out[channel] = a * guide[y * width + x] + b;
                 }
-            });
-    }
-
-    // The three channels were fitted independently, so the result no longer has
-    // exactly zero luminance the way the input did. Projecting it back costs one
-    // subtraction and restores the guarantee this whole module rests on.
-    output.par_iter_mut().for_each(|c| {
-        let residual = luminance(*c);
-        c[0] -= residual;
-        c[1] -= residual;
-        c[2] -= residual;
-    });
+                // The independent fits need a zero-luminance projection. Do it
+                // while this pixel is hot instead of revisiting the whole image.
+                let residual = luminance(*out);
+                out[0] -= residual;
+                out[1] -= residual;
+                out[2] -= residual;
+            }
+        });
 }
 
 /// Average absolute colour difference, as a single number for the sidecar.
@@ -419,6 +432,19 @@ pub fn apply(
     }
     let mean_chroma_before = mean_chroma(&chroma);
 
+    let guided = strength >= GUIDED_MIN_STRENGTH;
+    if guided {
+        // Compress the signal as well as the guide. Do this before the box
+        // stage so a bright lamp cannot dominate its neighbours' colour there
+        // either. Leave the mild-noise, box-only path exactly as before.
+        chroma.par_iter_mut().zip(&luma).for_each(|(c, y)| {
+            let scale = y.max(0.0) + crate::types::MID_GRAY;
+            for channel in c {
+                *channel /= scale;
+            }
+        });
+    }
+
     let mut scratch = vec![[0.0f32; 3]; chroma.len()];
     box_blur(&chroma, &mut scratch, width, height, radius, true);
     box_blur(&scratch, &mut chroma, width, height, radius, false);
@@ -427,7 +453,6 @@ pub fn apply(
     // speckle. It reads the box-smoothed chroma rather than the raw one: the
     // guided filter fits a local linear model, and fitting it to speckle would
     // put the speckle into the coefficients.
-    let guided = strength >= GUIDED_MIN_STRENGTH;
     if guided {
         guided_chroma(
             &chroma,
@@ -439,6 +464,12 @@ pub fn apply(
             GUIDED_EPSILON,
         );
         std::mem::swap(&mut chroma, &mut scratch);
+        chroma.par_iter_mut().zip(&luma).for_each(|(c, y)| {
+            let scale = y.max(0.0) + crate::types::MID_GRAY;
+            for channel in c {
+                *channel *= scale;
+            }
+        });
     }
     let mean_chroma_after = mean_chroma(&chroma);
 
@@ -470,8 +501,70 @@ pub fn apply(
 mod tests {
     use super::*;
 
+    mod reference {
+        include!("../tests/support/chroma_reference.rs");
+    }
+
+    #[test]
+    fn guided_filter_matches_previous_implementation_bit_for_bit() {
+        for threads in [1, 8] {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap();
+            pool.install(|| {
+                // Include the small-image fallback, minimum working grid,
+                // ragged edges, narrow grids and windows smaller than the grid.
+                for (width, height) in [(7, 9), (8, 8), (9, 11), (17, 139), (139, 17), (141, 137)] {
+                    let chroma: Vec<[f32; 3]> = (0..width * height)
+                        .map(|i| {
+                            let n = (i as u32).wrapping_mul(747796405).wrapping_add(2891336453);
+                            let v = ((n ^ (n >> 16)) & 65535) as f32 / 65535.0 - 0.5;
+                            [v * 0.2, v * -0.1, v * 0.07]
+                        })
+                        .collect();
+                    let luma: Vec<f32> = (0..width * height)
+                        .map(|i| (i % width) as f32 / width as f32 - 0.1)
+                        .collect();
+                    for radius in [4, GUIDED_RADIUS] {
+                        let mut expected = vec![[0.0; 3]; chroma.len()];
+                        let mut actual = expected.clone();
+                        reference::guided_chroma(&chroma, &luma, &mut expected, width, height, radius, GUIDED_EPSILON);
+                        guided_chroma(&chroma, &luma, &mut actual, width, height, radius, GUIDED_EPSILON);
+                        for (index, (actual, expected)) in actual.iter().zip(&expected).enumerate() {
+                            assert_eq!(actual.map(f32::to_bits), expected.map(f32::to_bits), "{width}x{height}, radius={radius}, threads={threads}, pixel={index}");
+                        }
+                    }
+                }
+            });
+        }
+    }
+
     fn image_from(width: usize, height: usize, pixels: Vec<[f32; 3]>) -> LinearImage {
         LinearImage::new(width, height, pixels).unwrap()
+    }
+
+    #[test]
+    fn warm_light_does_not_turn_its_surround_cyan() {
+        // A warm lamp on a neutral wall, with smooth falloff into shadow.
+        // Every input is warm or neutral; there is no cyan scene colour.
+        let (width, height) = (384, 64);
+        let pixels: Vec<[f32; 3]> = (0..width * height)
+            .map(|i| {
+                let distance = (i % width) as f32 - width as f32 * 0.5;
+                let light = 4.0 * (-0.5 * (distance / 24.0).powi(2)).exp();
+                [0.01 + light, 0.01 + light * 0.4, 0.01 + light * 0.05]
+            })
+            .collect();
+        let mut image = image_from(width, height, pixels.clone());
+        assert!(apply(&mut image, Some(-0.96), 1.0).unwrap().guided);
+        for (i, (after, before)) in image.pixels.iter().zip(&pixels).enumerate() {
+            assert!(
+                after[0] >= after[2] - 1.0e-5,
+                "warm light inverted at {i}: {before:?} -> {after:?}"
+            );
+            assert!((luminance(*after) - luminance(*before)).abs() < 1.0e-5);
+        }
     }
 
     /// Alternating colour speckle on a flat grey field: exactly the high-ISO

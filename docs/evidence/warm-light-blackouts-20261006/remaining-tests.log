@@ -1,0 +1,532 @@
+    Finished `debug-release` profile [optimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/debug-release/deps/raw_autotune-031c314950670e4e)
+
+running 392 tests
+test analyze::tests::a_corroborated_high_key_target_passes_the_old_ceiling ... ok
+test analyze::tests::an_uncorroborated_bright_oracle_target_is_clamped ... ok
+test analyze::tests::daylight_gate_rejects_even_maximum_iso_noise ... ok
+test analyze::tests::capture_ev100_rejects_invalid_metadata ... ok
+test analyze::tests::dark_image_receives_positive_exposure ... ok
+test analyze::tests::auto_fully_protects_the_brightest_highlight_channel ... ok
+test analyze::tests::even_full_corroboration_is_bounded ... ok
+test analyze::tests::a_low_noise_floor_is_inert ... ok
+test analyze::tests::night_capture_stays_above_the_automatic_tone_threshold ... ok
+test analyze::tests::the_ceiling_ramp_is_continuous_and_monotonic ... ok
+test api::tests::automatic_api_defaults_match_the_batch_profile ... ok
+test analyze::tests::highlight_contrast_raises_highlights_and_leaves_everything_below_grey_alone ... ok
+test analyze::tests::an_absurd_noise_floor_is_capped_at_the_fifth_percentile ... ok
+test analyze::tests::manual_bias_is_added ... ok
+test analyze::tests::missing_exposure_metadata_preserves_darkness_and_noise_fallback ... ok
+test chroma::tests::a_clean_frame_is_left_completely_alone ... ok
+test analyze::tests::noise_floor_raises_the_black_point ... ok
+test analyze::tests::a_non_finite_noise_floor_is_ignored ... ok
+test analyze::tests::preset_saturation_stays_ordered ... ok
+test cli::tests::exact_profile_lens_correction_is_explicitly_opt_in ... ok
+test cli::tests::explicit_hdr_strength_wins_over_the_bundle_default ... ok
+test cli::tests::hdr_bundle_rejects_an_explicit_local_tone ... ok
+test chroma::tests::a_missing_or_broken_noise_estimate_disables_the_filter ... ok
+test analyze::tests::short_stopped_down_daylight_exposure_is_not_night ... ok
+test analyze::tests::the_default_highlight_contrast_is_bit_identical ... ok
+test api::tests::packed_formats_have_documented_byte_order_and_rounding ... ok
+test chroma::tests::strength_ramps_rather_than_switching ... ok
+test cli::tests::ordinary_cli_uses_the_unattended_archive_profile ... ok
+test cli::tests::local_tone_bundle_sets_slice8_strength ... ok
+test cli::tests::hdr_bundle_sets_slice8_strength_and_keeps_local_tone_off ... ok
+test cli::tests::local_tone_rejects_out_of_range_and_non_finite_values ... ok
+test cli::tests::punchy_remains_a_compatibility_alias_for_standard ... ok
+test cli::tests::preview_exposure_still_rejects_out_of_range_values ... ok
+test cli::tests::local_tone_accepts_the_closed_unit_interval ... ok
+test cli::tests::preview_exposure_is_automatic_when_omitted_and_zero_disables_it ... ok
+test cli::tests::standard_uses_the_stronger_tone_without_a_hue_sat_map ... ok
+test color::tests::cam_to_working_matches_rawlers_composition_at_srgb ... ok
+test cli::tests::standardized_lens_correction_can_be_disabled ... ok
+test cli::tests::semantic_sky_highlights_are_explicit_and_bounded ... ok
+test cli::tests::semantic_sky_chroma_is_explicit_and_bounded ... ok
+test cli::tests::survey_bundle_enables_observational_models_and_moves_no_tone_flags ... ok
+test cli::tests::spatial_highlight_methods_require_full_strength ... ok
+test color::tests::camera_neutral_maps_to_working_neutral ... ok
+test color::tests::negative_luminance_is_a_much_smaller_population_than_negative_channels ... ok
+test color::tests::invert3_round_trips_and_rejects_singular_matrices ... ok
+test color::tests::rawler_clip_is_inert_in_range_and_destructive_outside_it ... ok
+test color::tests::srgb_needs_no_display_conversion_and_rec2020_does ... ok
+test color::tests::the_clip_shifts_hue_on_colours_whose_true_hue_is_known ... ok
+test color::tests::clip_cost_is_zero_on_an_in_range_frame ... ok
+test color::tests::clip_cost_counts_both_causes_separately ... ok
+test demosaic::tests::selector_uses_all_three_methods_only_inside_their_guards ... ok
+test dngcolor::tests::as_shot_neutral_maps_to_working_neutral ... ok
+test dngcolor::tests::bradford_maps_source_white_to_destination_white ... ok
+test cli::tests::vivid_uses_the_standard_tone_and_bundled_sony_hue_sat_map ... ok
+test dngcolor::tests::custom_xy_illuminant_data_obeys_the_dng_binary_layout ... ok
+test color::tests::a_negative_luminance_pixel_keeps_its_positive_channels ... ok
+test dngcolor::tests::four_channel_forward_matrix_maps_the_as_shot_neutral_to_d50 ... ok
+test dngcolor::tests::dual_weight_is_one_at_illuminant1_and_zero_at_illuminant2 ... ok
+test demosaic::tests::known_photosites_are_preserved_exactly ... ok
+test dngcolor::tests::neutral_scale_does_not_change_the_composed_exposure ... ok
+test demosaic::tests::repeated_runs_are_identical ... ok
+test dngcolor::tests::robertson_cct_is_near_the_standard_temperatures ... ok
+test dngcolor::tests::triple_weights_reproduce_vertices_and_remain_normalized ... ok
+test dngcolor::tests::four_channel_pseudoinverse_is_a_left_inverse ... ok
+test dngcolor::tests::four_channel_reduction_matrix_path_maps_white_to_d50 ... ok
+test dngcolor::tests::white_solve_uses_analog_balance_and_camera_calibration ... ok
+test encoder_hints::tests::json_is_compact_but_describes_the_in_memory_mask ... ok
+test encoder_hints::tests::semantic_and_raw_signals_produce_profile_and_spatial_hints ... ok
+test encoder_hints::tests::spatial_aq_map_matches_jpeg_xl_and_hevc_grid_shapes ... ok
+test encoder_hints::tests::spatial_aq_rejects_zero_sized_cells ... ok
+test encoder_hints::tests::unclipped_sky_still_exports_gradient_evidence ... ok
+test demosaic::tests::flat_fields_are_reconstructed_for_all_bayer_phases ... ok
+test chroma::tests::a_uniform_colour_is_unchanged ... ok
+test highlight::tests::a_bright_survivor_still_sets_the_near_white_anchor ... ok
+test highlight::tests::a_coloured_highlight_is_left_alone ... ok
+test highlight::tests::a_declined_spatial_pass_still_reports_clipped_cfa_sites ... ok
+test highlight::tests::a_fully_clipped_already_balanced_pixel_is_left_alone ... ok
+test highlight::tests::a_fully_clipped_pixel_is_pulled_toward_the_largest_white_balance_channel ... ok
+test highlight::tests::a_mismatched_confidence_map_is_ignored ... ok
+test highlight::tests::a_missing_white_balance_coefficient_disables_only_its_own_channel ... ok
+test highlight::tests::near_white_reconstruction_is_independent_of_strength ... ok
+test chroma::tests::speckle_is_reduced_at_high_noise ... ok
+test highlight::tests::near_whiteness_is_the_second_largest_confidence ... ok
+test highlight::tests::no_clipping_leaves_the_image_untouched ... ok
+test highlight::tests::one_clipped_channel_keeps_the_survivor_anchor_and_the_strength_blend ... ok
+test highlight::tests::partial_strength_lands_between_original_and_full ... ok
+test highlight::tests::raw_site_evidence_reconstructs_what_the_demosaic_averaged_down ... ok
+test highlight::tests::reconstruction_never_darkens_a_channel ... ok
+test highlight::tests::spatial_transport_leaves_coloured_highlights_bit_exact ... ok
+test highlight::tests::spatial_transport_crosses_a_one_channel_clipped_fringe ... ok
+test highlight::tests::a_channel_clipped_below_the_survivors_is_lifted ... ok
+test highlight::tests::strength_zero_reports_without_reconstructing ... ok
+test highlight::tests::spatial_transport_uses_measured_boundary_hue_and_preserves_luminance ... ok
+test dngcolor::tests::forward_matrix_is_normalized_to_the_d50_pcs_white ... ok
+test highlight::tests::two_clipped_channels_land_on_one_white_balanced_level ... ok
+test highlight::tests::raw_site_evidence_is_ignored_on_a_dim_pixel ... ok
+test hotpixels::tests::a_real_edge_is_not_flagged ... ok
+test hotpixels::tests::an_isolated_dead_site_is_lifted_to_the_neighbour_median ... ok
+test hotpixels::tests::an_isolated_hot_green_site_is_replaced_with_the_neighbour_median ... ok
+test huesatmap::tests::an_anonymous_profile_never_matches ... ok
+test huesatmap::tests::hue_shift_moves_red_toward_yellow ... ok
+test huesatmap::tests::identity_table_round_trips_a_blue ... ok
+test huesatmap::tests::strength_zero_is_bit_identical ... ok
+test huesatmap::tests::a_profile_matches_only_the_body_it_names ... ok
+test huesatmap::tests::loads_the_public_domain_ilce7c_dcp ... ok
+test illuminant::tests::an_exact_bin_centre_is_excluded ... ok
+test huesatmap::tests::the_bundled_profile_carries_the_bytes_its_matrices_live_in ... ok
+test illuminant::tests::coordinate_planes_span_the_unit_interval ... ok
+test illuminant::tests::a_neutral_frame_lands_on_the_middle_bin ... ok
+test lens::tests::exact_keys_ignore_only_presentation_punctuation_and_case ... ok
+test hotpixels::tests::correction_is_deterministic_across_runs ... ok
+test lens::tests::identity_warp_is_pixel_identical ... ok
+test lens::tests::optional_unknown_opcode_is_skipped ... ok
+test lens::tests::parses_big_endian_identity_warp ... ok
+test highlight::tests::the_uncertainty_map_describes_the_original_clip_state ... ok
+test lens::tests::embedded_warp_preserves_the_default_confidence_map_behavior ... ok
+test encoder_hints::tests::analysis_only_never_invents_semantic_roi ... ok
+test lens::tests::radial_vignette_lifts_corners_and_preserves_center ... ok
+test highlight::tests::the_near_white_transition_has_no_step_at_the_threshold ... ok
+test levels::tests::differing_repeat_positions_average ... ok
+test illuminant::tests::the_fft_round_trips ... ok
+test color::tests::clip_cost_is_independent_of_frame_length ... ok
+test levels::tests::repeat_pattern_collapses_per_component ... ok
+test levels::tests::full_scale_sample_maps_to_one_after_rescale ... ok
+test levels::tests::rational_roundtrip_keeps_fractional_black_levels ... ok
+test chroma::tests::luminance_is_preserved_through_the_guided_stage ... ok
+test levels::tests::indivisible_pattern_falls_back_to_flat_average ... ok
+test levels::tests::rescaled_levels_normalize_the_same_as_rescaled_samples ... ok
+test levels::tests::white_levels_are_repeated_and_truncated ... ok
+test ljpeg::tests::bit_reader_stops_at_a_marker_and_pads_with_zeroes ... ok
+test ljpeg::tests::bit_reader_unstuffs_ff00 ... ok
+test ljpeg::tests::decode_into_clips_at_the_destination_edges ... ok
+test ljpeg::tests::extend_matches_the_spec_examples ... ok
+test ljpeg::tests::huffman_table_decodes_canonical_codes ... ok
+test ljpeg::tests::restart_intervals_decode_to_the_expected_samples ... ok
+test ljpeg::tests::restart_skips_past_the_marker ... ok
+test localtone::tests::a_mismatched_uncertainty_map_is_rejected ... ok
+test ljpeg::tests::lossy_streams_are_rejected_rather_than_misread ... ok
+test ljpeg::tests::ignoring_the_restart_marker_would_produce_different_samples ... ok
+test ljpeg::tests::restart_reports_a_missing_marker ... ok
+test illuminant::tests::a_delta_filter_convolves_to_the_histogram_itself ... ok
+test localtone::tests::hdr_constant_image_produces_no_correction ... ok
+test chroma::tests::colour_survives_a_luminance_edge ... ok
+test chroma::tests::luminance_is_preserved_exactly ... ok
+test chroma::tests::repeated_runs_are_identical ... ok
+test lens::tests::required_unknown_opcode_disables_the_whole_list ... ok
+test chroma::tests::warm_light_does_not_turn_its_surround_cyan ... ok
+test localtone::tests::hdr_compresses_the_base_range ... ok
+test localtone::tests::hdr_hard_edge_does_not_bleed_a_halo ... ok
+test luma::tests::a_clean_frame_is_left_completely_alone ... ok
+test localtone::tests::hdr_median_correction_stays_near_zero ... ok
+test luma::tests::a_missing_or_broken_noise_estimate_disables_the_filter ... ok
+test luma::tests::a_luminance_edge_survives ... ok
+test highlight::tests::spatial_transport_requires_area_filling_support_at_a_region_edge ... ok
+test luma::tests::a_smooth_ramp_is_preserved ... ok
+test luma::tests::colour_is_preserved_exactly ... ok
+test luma::tests::grain_is_reduced_at_high_noise ... ok
+test localtone::tests::hdr_ramp_stays_monotonic_after_correction ... ok
+test luma::tests::strength_ramps_rather_than_switching ... ok
+test memory::tests::a_50_megapixel_frame_is_budgeted_above_its_measured_peak ... ok
+test localtone::tests::hdr_gate_follows_the_reconstruction_map_on_dim_pixels ... ok
+test memory::tests::a_job_count_round_trips_through_its_display_form ... ok
+test memory::tests::a_fixed_count_is_never_raised_and_is_still_memory_checked ... ok
+test localtone::tests::hdr_lifts_shadows_and_compresses_highlights_within_limits ... ok
+test luma::tests::repeated_runs_are_identical ... ok
+test localtone::tests::hdr_repeated_builds_are_identical ... ok
+test localtone::tests::hdr_noise_floor_suppresses_shadow_lift ... ok
+test memory::tests::a_machine_too_small_for_one_image_is_rejected ... ok
+test memory::tests::an_unreadable_input_falls_back_to_its_size_on_disk ... ok
+test chroma::tests::the_guided_stage_reaches_blotches_a_box_blur_cannot ... ok
+test memory::tests::linear_raw_is_charged_for_its_pixels_but_not_for_a_solver_it_cannot_run ... ok
+test memory::tests::spatial_highlight_possible_is_false_only_for_linear_raw ... ok
+test memory::tests::available_memory_is_either_absent_or_plausible ... ok
+test memory::tests::job_counts_parse_the_way_the_flag_documents ... ok
+test memory::tests::linear_raw_does_not_reserve_harmonic_bytes ... ok
+test localtone::tests::constant_image_selects_the_largest_scale_and_stays_zero ... ok
+test localtone::tests::hard_edge_does_not_create_plateau_overshoot ... ok
+test localtone::tests::smooth_ramp_stays_monotonic_after_local_correction ... ok
+test localtone::tests::corrections_stay_within_declared_limits ... ok
+test luma::tests::local_report_totals_match_atomic_reference ... ok
+test memory::tests::the_budget_is_the_stated_share_of_available_memory ... ok
+test localtone::tests::dark_minority_is_lifted_and_bright_minority_is_compressed ... ok
+test memory::tests::the_documented_oom_configuration_is_not_chosen_on_the_machine_that_saw_it ... ok
+test memory::tests::the_plan_never_budgets_more_than_it_was_given ... ok
+test memory::tests::the_processor_count_is_a_ceiling ... ok
+test memory::tests::the_semantic_model_reserve_is_flat_and_only_charged_when_asked_for ... ok
+test metadata::tests::empty_source_still_produces_a_valid_block ... ok
+test metadata::tests::exif_dimensions_are_the_written_ones ... ok
+test metadata::tests::exif_payload_carries_the_gps_block ... ok
+test metadata::tests::exif_payload_is_byte_identical_across_calls ... ok
+test metadata::tests::icc_colorants_are_the_derived_srgb_matrix ... ok
+test metadata::tests::exif_payload_round_trips_every_copied_field ... ok
+test metadata::tests::icc_profile_header_is_self_consistent ... ok
+test metadata::tests::icc_curve_matches_render_transfer_function ... ok
+test metadata::tests::icc_tag_table_is_complete_sorted_and_in_bounds ... ok
+test metadata::tests::icc_profile_is_cached_and_stable ... ok
+test metadata::tests::interior_nul_cannot_reach_the_tiff_writer ... ok
+test metadata::tests::matrix_inversion_round_trips ... ok
+test metadata::tests::jpeg_without_metadata_has_no_app1_or_app2 ... ok
+test metadata::tests::missing_files_do_not_panic ... ok
+test metadata::tests::non_ascii_and_control_characters_are_stripped ... ok
+test metadata::tests::output_colour_space_is_srgb_for_every_working_space ... ok
+test metadata::tests::jpeg_round_trips_exif_and_icc ... ok
+test metadata::tests::output_declares_srgb_whatever_the_source_claimed ... ok
+test metadata::tests::png_without_metadata_has_no_exif_or_icc ... ok
+test metadata::tests::srgb_matrix_columns_sum_to_d50 ... ok
+test metadata::tests::rotated_source_is_written_as_upright ... ok
+test metadata::tests::the_rec2020_profile_is_a_distinct_valid_profile_and_srgb_is_unmoved ... ok
+test metrics::tests::flat_image_has_zero_gradient_and_entropy ... ok
+test metrics::tests::greyscale_has_no_colourfulness ... ok
+test metrics::tests::highlight_saturation_looks_only_at_highlights ... ok
+test metadata::tests::tiff_round_trips_exif_icc_and_pixels ... ok
+test metadata::tests::tiff_multi_strip_round_trips_pixels ... ok
+test metadata::tests::png_round_trips_exif_and_icc ... ok
+test metrics::tests::scaling_luminance_alone_does_not_change_ranking ... ok
+test metrics::tests::vivid_scores_above_muted ... ok
+test metrics::tests::mean_saturation_ignores_pixels_below_the_floor ... ok
+test metrics::tests::mean_saturation_is_a_brightness_invariant_ratio ... ok
+test metrics::tests::near_white_threshold_sits_just_below_full_scale ... ok
+test metrics::tests::the_two_paths_agree_on_crushed_and_clipped ... ok
+test noise::tests::brighter_signal_is_needed_for_higher_snr ... ok
+test metrics::tests::the_eight_and_sixteen_bit_paths_agree ... ok
+test noise::tests::read_noise_only_crosses_at_its_own_sigma ... ok
+test noise::tests::snr_crossing_is_consistent_with_the_model ... ok
+test noise::tests::fit_recovers_planted_parameters ... ok
+test noise::tests::a_linear_ramp_reads_as_no_noise ... ok
+test noise::tests::tiny_tiles_are_rejected ... ok
+test noise::tests::too_little_data_yields_no_estimate ... ok
+test noiseprofile::tests::a_large_group_overrides_an_outlier_frame ... ok
+test noiseprofile::tests::a_missing_iso_leaves_the_frame_alone ... ok
+test noiseprofile::tests::a_small_group_leaves_the_frame_alone ... ok
+test noiseprofile::tests::build_is_order_independent ... ok
+test noiseprofile::tests::frames_without_iso_are_dropped ... ok
+test noiseprofile::tests::groups_are_keyed_by_camera_and_iso ... ok
+test noiseprofile::tests::no_estimate_yields_no_floor ... ok
+test oklab::tests::black_is_zero_and_grey_is_neutral ... ok
+test oklab::tests::hue_difference_wraps_across_the_seam ... ok
+test oklab::tests::hue_is_invariant_under_exposure ... ok
+test oklab::tests::lightness_increases_with_level ... ok
+test oklab::tests::neutral_colours_report_no_hue_difference ... ok
+test oklab::tests::opposing_hues_are_half_a_turn_apart ... ok
+test oklab::tests::out_of_gamut_input_is_not_clamped_to_the_boundary ... ok
+test oklab::tests::the_encoded_entry_point_matches_an_explicit_decode ... ok
+test oklab::tests::white_is_unit_lightness_and_neutral ... ok
+test orientation::tests::rotate_270_has_expected_layout ... ok
+test orientation::tests::rotate_90_has_expected_layout ... ok
+test localtone::tests::local_tone_gate_follows_the_reconstruction_map_on_dim_pixels ... ok
+test localtone::tests::repeated_builds_are_identical ... ok
+test preview::tests::a_flat_preview_is_rejected ... ok
+test memory::tests::spatial_highlight_reserves_are_additive_with_exact_lens_profiles ... ok
+test preview::tests::small_preview_is_semantic_but_not_an_exposure_oracle ... ok
+test noise::tests::collect_tiles_result_is_pinned_for_a_synthetic_image ... ok
+test preview::tests::the_automatic_strength_is_full ... ok
+test preview::tests::missing_files_do_not_panic ... ok
+test preview::tests::an_all_black_preview_is_rejected ... ok
+test noise::tests::alternating_pattern_recovers_its_second_difference ... ok
+test metadata::tests::tiff_is_byte_identical_across_runs ... ok
+test metrics::tests::a_pixel_that_writes_as_black_counts_as_crushed ... ok
+test metrics::tests::tonal_steps_have_entropy_and_gradient ... ok
+test noise::tests::anisotropic_texture_is_measured_on_its_quiet_axis ... ok
+test localtone::tests::noise_floor_suppresses_shadow_lift ... ok
+test preview::tests::the_preview_floor_separates_renderings_from_thumbnails ... ok
+test raw_highlight::tests::affine_data_term_abstains_beyond_measured_guide_leverage ... ok
+test raw_highlight::tests::a_failed_direct_solve_leaves_the_buffer_untouched ... ok
+test raw_highlight::tests::evidence_free_joint_cell_cannot_invent_chroma_beyond_its_boundary ... ok
+test raw_highlight::tests::luminance_domes_require_a_hard_clipped_core ... ok
+test preview::tests::darker_previews_measure_lower ... ok
+test raw_highlight::tests::partial_support_in_an_incoherent_component_does_not_keep_the_clipped_chroma ... ok
+test raw_highlight::tests::prediction_application_is_continuous_below_the_old_clip_gate ... ok
+test raw_highlight::tests::unfitted_partial_cell_has_no_neighbour_imported_luminance_support ... ok
+test raw_highlight::tests::split_green_quad_uses_continuous_value_but_is_not_wholly_measured ... ok
+test reference::tests::a_neutral_pair_declines_rather_than_claiming_agreement ... ok
+test reference::tests::a_disabled_source_never_pairs ... ok
+test reference::tests::a_channel_swap_is_reported_as_a_large_hue_difference ... ok
+test raw_highlight::tests::joint_chromaticity_does_not_depend_on_the_order_of_other_regions ... ok
+test reference::tests::a_separate_directory_is_searched_instead_of_the_siblings ... ok
+test raw_highlight::tests::two_guide_fit_rejects_collinear_predictors ... ok
+test preview::tests::middle_grey_preview_measures_zero_ev ... ok
+test raw_highlight::tests::the_spatial_floor_declines_sparse_clipping_and_reports_current ... ok
+test raw_highlight::tests::no_clip_is_bit_exact_for_both_methods ... ok
+test raw_highlight::tests::analytic_sensor_knee_is_inverted_without_touching_hard_clip ... ok
+test chroma::tests::guided_filter_matches_previous_implementation_bit_for_bit ... ok
+test reference::tests::an_unreadable_reference_is_absent_rather_than_fatal ... ok
+test reference::tests::a_sibling_jpeg_is_found_by_stem ... ok
+test raw_highlight::tests::zero_confidence_and_zero_strength_are_exact_no_ops ... ok
+test reference::tests::an_unpaired_raw_reports_no_reference ... ok
+test rescale::tests::a_same_size_crop_at_a_non_zero_origin_cannot_fit_and_is_refused ... ok
+test rescale::tests::a_negative_zero_sample_is_clipped_by_sign_not_by_comparison ... ok
+test reference::tests::a_brighter_reference_measures_higher ... ok
+test rescale::tests::an_unusable_level_range_is_a_named_error_rather_than_an_infinity ... ok
+test rescale::tests::crop_in_place_matches_rawlers_color2d_crop ... ok
+test rescale::tests::clip_diverges_from_rawler_compat_on_odd_dimensions ... ok
+test rescale::tests::clip_diverges_from_rawler_compat_on_a_non_zero_active_area_origin ... ok
+test rescale::tests::clip_diverges_from_rawler_compat_on_a_two_element_black_level ... ok
+test rescale::tests::preserve_keeps_a_negative_where_rawler_compat_yields_positive_zero ... ok
+test rescale::tests::rawler_compat_and_clip_agree_on_gbrg_with_four_distinct_levels ... ok
+test rescale::tests::parallel_normalization_equals_the_sequential_reference ... ok
+test rescale::tests::rawler_compat_is_bitwise_identical_on_linear_raw_cpp1 ... ok
+test rescale::tests::normalize_does_not_mutate_the_raw_image ... ok
+test rescale::tests::rawler_compat_is_bitwise_identical_on_linear_raw_cpp3 ... ok
+test rescale::tests::the_proshot_fractional_black_level_reads_as_exactly_256_25 ... ok
+test rescale::tests::the_remaining_preconditions_each_emit_a_note ... ok
+test scene::tests::backlit_promotes_only_with_the_ev_split ... ok
+test scene::tests::classification_ranks_and_sums ... ok
+test raw_highlight::tests::measured_sites_are_exact_and_reconstruction_respects_floors ... ok
+test scene::tests::indoor_needs_the_cct_to_act ... ok
+test rescale::tests::a_crop_outside_the_developed_buffer_is_refused_rather_than_asserted ... ok
+test reference::tests::downsample_leaves_a_small_image_alone ... ok
+test reference::tests::downsample_averages_every_source_pixel_exactly_once ... ok
+test rescale::tests::a_black_level_with_the_wrong_component_count_is_refused ... ok
+test reference::tests::identical_renderings_have_no_hue_difference ... ok
+test scene::tests::neutral_map_is_fixed_and_does_not_clip_highlights ... ok
+test scene::tests::night_stays_with_the_measured_score ... ok
+test reference::tests::comparing_a_rendering_with_itself_gives_a_unit_saturation_ratio ... ok
+test rescale::tests::the_three_real_geometries_produce_the_right_roi_and_crop ... ok
+test scene::tests::macro_caps_at_observed ... ok
+test scene::tests::triangle_weights_are_normalized_and_cover_the_source ... ok
+test rescale::tests::rawler_compat_is_bitwise_identical_on_rggb_with_four_distinct_levels ... ok
+test sharpen::tests::a_flat_field_is_unchanged ... ok
+test sharpen::tests::a_noisy_frame_is_not_sharpened ... ok
+test sharpen::tests::a_zero_scale_disables_it ... ok
+test sharpen::tests::an_edge_gains_acutance ... ok
+test raw_highlight::tests::fractional_strength_blends_the_complete_full_target_once ... ok
+test reference::tests::without_a_render_only_the_exposure_delta_is_reported ... ok
+test shotinfo::tests::empty_info_is_recognised ... ok
+test scene::tests::classifier_tensor_letterboxes_and_normalizes ... ok
+test shotinfo::tests::missing_files_do_not_panic ... ok
+test synthetic::tests::blue_sky_constant_chromaticity_ramp_is_continuous ... ok
+test raw_highlight::tests::occluded_sky_does_not_change_pixels_beyond_the_demosaic_support ... ok
+test synthetic::tests::broad_gradient_crossing_all_clip_states_is_continuous ... ok
+test synthetic::tests::neutral_ramp_preserves_neutral_hue_continuity ... ok
+test synthetic::tests::clipped_samples_do_not_encode_post_clip_chromaticity ... ok
+test synthetic::tests::sky_next_to_foliage_edge_does_not_bleed_hue ... ok
+test raw_highlight::tests::harmonic_reconstruction_is_deterministic ... ok
+test sharpen::tests::colour_differences_are_preserved ... ok
+test tone::tests::a_midtone_with_headroom_still_gains_chroma ... ok
+test tone::tests::a_wide_working_space_renders_the_same_colour_the_same_way ... ok
+test sharpen::tests::sharpening_cannot_clip_or_crush ... ok
+test tone::tests::extreme_input_renders_without_wrapping ... ok
+test tone::tests::color_ratio_exponent_reduces_only_compressed_chroma_and_preserves_luminance ... ok
+test tone::tests::final_diagnostic_dump_is_byte_identical_to_the_encoded_output ... ok
+test sharpen::tests::repeated_runs_are_identical ... ok
+test tone::tests::inverse_map_ev_is_bounded_at_the_endpoints ... ok
+test tone::tests::inverse_map_ev_round_trips_across_the_curve ... ok
+test tone::tests::gamut_post_checkpoint_encodes_to_the_render_output ... ok
+test tone::tests::local_exposure_is_one_hue_preserving_rgb_gain ... ok
+test tone::tests::lut_weight_is_exactly_zero_below_middle_gray ... ok
+test tone::tests::middle_gray_stays_near_middle_gray ... ok
+test tone::tests::middle_gray_is_unaffected_by_the_norm_blend ... ok
+test tone::tests::lut_matches_the_exact_curve ... ok
+test tone::tests::reconstruction_uncertainty_withholds_the_chroma_boost_without_darkening ... ok
+test tone::tests::saturated_highlight_keeps_colour_instead_of_clipping ... ok
+test tone::tests::srgb_round_trips ... ok
+test tone::tests::saturation_cannot_push_a_highlight_channel_to_full_scale ... ok
+test types::tests::distribution_is_none_when_empty ... ok
+test tone::tests::highlight_desaturation_lifts_to_white_without_lowering_the_peak ... ok
+test types::tests::distribution_reports_percentiles ... ok
+test types::tests::distribution_sorts_unordered_input ... ok
+test types::tests::encoder_profile_report_schema_is_explicit ... ok
+test types::tests::illuminant_evidence_takes_the_highest_applicable_schema ... ok
+test types::tests::scene_classify_takes_the_highest_applicable_schema ... ok
+test tone::tests::the_headroom_cap_never_removes_existing_chroma ... ok
+test whitebalance::tests::chromaticity_is_neutral_for_grey ... ok
+test tone::tests::raising_saturation_never_adds_a_clipped_channel ... ok
+test whitebalance::tests::a_strongly_coloured_light_is_not_treated_as_a_cast ... ok
+test scene::tests::sky_policy_requires_pixel_confidence_and_highlight_evidence ... ok
+test whitebalance::tests::dividing_by_a_unit_luminance_white_point_is_not_luminance_preserving ... ok
+test whitebalance::tests::neutral_division_is_an_exact_restore_no_op ... ok
+test whitebalance::tests::restore_gain_is_finite_across_negative_and_near_zero_luminance ... ok
+test whitebalance::tests::tiny_images_are_declined ... ok
+test scene::tests::sky_chroma_policy_uses_magenta_evidence_without_neutralizing_blue ... ok
+test whitebalance::tests::a_single_illuminant_is_not_corrected ... ok
+test scene::tests::sky_policy_is_bounded_deterministic_and_preserves_chromaticity ... ok
+test whitebalance::tests::correction_preserves_luminance_for_saturated_and_near_neutral_colours ... ok
+test whitebalance::tests::correction_preserves_luminance_at_partial_strength ... ok
+test whitebalance::tests::two_illuminants_are_detected_and_corrected ... ok
+test scene::tests::sky_policy_inverts_letterbox_and_uses_the_spatial_mask ... ok
+test whitebalance::tests::white_points_carry_unit_luminance ... ok
+test scene::tests::portrait_proxy_preserves_aspect_ratio_and_centres_content ... ok
+test whitebalance::tests::zero_strength_changes_nothing ... ok
+test scene::tests::landscape_proxy_is_letterboxed_to_exactly_512_square ... ok
+test whitebalance::tests::detection_is_deterministic ... ok
+test scene::tests::sky_chroma_policy_leaves_non_sky_pixels_exactly_untouched ... ok
+test synthetic::tests::dsc1289_like_fixture_reports_clip_transitions_separately ... ok
+test dngcolor::tests::real_proshot_profile_uses_both_calibrations_and_maps_white ... ok
+test reference::tests::independently_rounded_grids_can_disagree_but_onto_cannot ... ok
+test synthetic::tests::spatial_methods_are_measured_after_the_production_tone_shoulder ... ok
+test metadata::tests::real_raw_metadata_survives_a_jpeg_round_trip ... ok
+test synthetic::tests::raw_to_render_bench_covers_every_first_principles_fixture ... ok
+test dngcolor::tests::a_standalone_profile_calibrates_a_file_that_has_no_dng_tags_of_its_own ... ok
+test raw_highlight::tests::iterative_harmonic_sweep_stays_bounded_on_a_large_clipped_core ... ok
+test scene::tests::classifier_golden_matches_python_reference ... ok
+
+test result: ok. 392 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.80s
+
+     Running unittests src/main.rs (target/debug-release/deps/raw_autotune-e5e3507a90eb4cd5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/c5_golden.rs (target/debug-release/deps/c5_golden-0788a3387195261e)
+
+running 4 tests
+test apply_ccc_matches_the_python_port ... ok
+test histogram_stack_matches_the_python_port ... ok
+test histogram_and_post_processing_stay_cheap ... ok
+test onnx_end_to_end_matches_the_python_port ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/in_memory_api.rs (target/debug-release/deps/in_memory_api-5080d39ccfc35608)
+
+running 2 tests
+test automatic_render_returns_a_direct_owned_rgb16_buffer ... ok
+test the_in_memory_render_carries_exif_icc_and_an_explicit_colour_space ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.82s
+
+     Running tests/output_metadata.rs (target/debug-release/deps/output_metadata-447baf18e81e942a)
+
+running 5 tests
+test every_format_embeds_the_srgb_profile ... ok
+test no_metadata_is_byte_identical_to_the_legacy_writer ... ok
+test writes_are_reproducible ... ok
+test every_format_carries_exif_and_reports_upright ... ok
+test real_raw_reaches_every_format ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/probe_dimensions.rs (target/debug-release/deps/probe_dimensions-c51e54ac86faa75a)
+
+running 1 test
+test the_probe_matches_what_the_decoder_finds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.43s
+
+     Running tests/profile_calibration.rs (target/debug-release/deps/profile_calibration-cbedb74429a59cee)
+
+running 4 tests
+test a_matching_profile_supplies_both_the_matrix_and_the_interpolated_table ... ok
+test the_profile_route_respects_the_requested_working_space ... ok
+test a_mismatched_profile_changes_nothing_and_says_why ... ok
+test strength_zero_is_bit_identical_on_a_matching_camera ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.82s
+
+     Running tests/profile_lens.rs (target/debug-release/deps/profile_lens-cec06aa807594970)
+
+running 3 tests
+test off_never_reads_or_constructs_a_correction ... ok
+test sony_a7c_prime_resolves_one_exact_bundled_profile ... ok
+test exact_profile_resamples_rgb_and_clip_confidence_identically ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running unittests examples/bench-chroma.rs (target/debug-release/examples/bench_chroma-438f94a4c8e186cb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/in-memory.rs (target/debug-release/examples/in_memory-0d6636c2dcb32099)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/probe-cfa-box.rs (target/debug-release/examples/probe_cfa_box-36bd77df93cdcda2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/probe-decode.rs (target/debug-release/examples/probe_decode-6e83407008ebd841)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/probe-grid.rs (target/debug-release/examples/probe_grid-594da7f37da97d6e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/probe-highlight-gt.rs (target/debug-release/examples/probe_highlight_gt-24c101c34fe7d973)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/probe-jpeg.rs (target/debug-release/examples/probe_jpeg-7dbc7f8e8887c4e0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/probe-levels.rs (target/debug-release/examples/probe_levels-5d7c850b55f24b4b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/probe-png16.rs (target/debug-release/examples/probe_png16-b30ae0153f3cb78b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/probe-scene-model.rs (target/debug-release/examples/probe_scene_model-784575becae31539)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/probe-tiff.rs (target/debug-release/examples/probe_tiff-d6ccf0faecfb7742)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/semantic-aq.rs (target/debug-release/examples/semantic_aq-5936bf9a6686f343)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

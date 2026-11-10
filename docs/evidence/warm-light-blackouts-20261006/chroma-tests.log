@@ -1,0 +1,20 @@
+   Compiling raw-autotune v0.1.19 (/media/dk/templaros-root/@home/dk/rust-projects/raw-autotune)
+    Finished `debug-release` profile [optimized + debuginfo] target(s) in 38.89s
+     Running unittests src/lib.rs (target/debug-release/deps/raw_autotune-031c314950670e4e)
+
+running 12 tests
+test chroma::tests::a_missing_or_broken_noise_estimate_disables_the_filter ... ok
+test chroma::tests::a_clean_frame_is_left_completely_alone ... ok
+test chroma::tests::strength_ramps_rather_than_switching ... ok
+test chroma::tests::a_uniform_colour_is_unchanged ... ok
+test chroma::tests::speckle_is_reduced_at_high_noise ... ok
+test chroma::tests::luminance_is_preserved_exactly ... ok
+test chroma::tests::luminance_is_preserved_through_the_guided_stage ... ok
+test chroma::tests::warm_light_does_not_turn_its_surround_cyan ... ok
+test chroma::tests::colour_survives_a_luminance_edge ... ok
+test chroma::tests::repeated_runs_are_identical ... ok
+test chroma::tests::the_guided_stage_reaches_blotches_a_box_blur_cannot ... ok
+test chroma::tests::guided_filter_matches_previous_implementation_bit_for_bit ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 381 filtered out; finished in 0.01s
+

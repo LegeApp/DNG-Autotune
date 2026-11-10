@@ -519,6 +519,20 @@ record raw-autotune.evidence.default-lege-gpu-build-20260813/1 : evidence {
         """
 }
 
+record raw-autotune.evidence.denoising-performance-and-equivalence-20260906/1 : evidence {
+    title "All 410 tests passed. Before/after synthetic pixel SHA-256 and reports matched. On Windows at 24 MP/eight threads luma median elapsed fell from 905 to 249 ms in the first batch; sampled peak working set fell by 480 MB for luma and 84 MB for chroma. A second timing batch and measurement limits are retained in the artifact. Strict Clippy passed for library, bins, tests and benchmark; all-target Clippy has three existing warnings in untouched probe-highlight-gt."
+    state verified
+    result pass
+    method command
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    command "cargo test --profile debug-release --all-targets --quiet; bench-chroma 8 6000 4000; bench-chroma 8 6000 4000 luma"
+    artifact "docs/evidence/denoise-performance-20260906.md"
+    summary """
+        All 410 tests passed. Before/after synthetic pixel SHA-256 and reports matched. On Windows at 24 MP/eight threads luma median elapsed fell from 905 to 249 ms in the first batch; sampled peak working set fell by 480 MB for luma and 84 MB for chroma. A second timing batch and measurement limits are retained in the artifact. Strict Clippy passed for library, bins, tests and benchmark; all-target Clippy has three existing warnings in untouched probe-highlight-gt.
+        """
+    author "GitHub Uploader"
+}
+
 record raw-autotune.evidence.determinism-jobs-8-20260905/1 : evidence {
     title "Two --jobs 8 runs agree with each other and with the pre-change baseline"
     state verified
@@ -2759,6 +2773,70 @@ record raw-autotune.evidence.vivid-does-not-neutralise-saturated-colour-20260829
     artifact "docs/evidence/preset-standard-vivid-20260829/README.md"
     summary """
         Over all 86 Sony RAW+JPEG pairs, the share of `--preset standard`'s CIELAB C*>40 pixels that `--preset vivid` drops more than 25% below is 0.00% median and 0.9% on the worst frame. Vivid's per-family chroma ratio over standard is above 1.0 on every frame for blue (min 1.30) and on all but a handful for warm (min 0.83) and green (min 0.68). The table lifts chroma; it does not neutralise it, so the failure mode the work item asked about does not occur.
+        """
+}
+
+record raw-autotune.evidence.warm-light-blackouts-existing-highlight-failure-20261006/1 : evidence {
+    title "392 library tests pass and the existing harmonic synthetic quality test fails on FullyClippedCore peak-luminance ratio 0.7435188. Isolated pre-fix chroma/types source reproduces exactly the same failure and metrics; baseline-synthetic.log records it."
+    state verified
+    result fail
+    method command
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    command "cargo test --profile debug-release --all-targets"
+    artifact "docs/evidence/warm-light-blackouts-20261006/all-tests.log"
+    summary """
+        392 library tests pass and the existing harmonic synthetic quality test fails on FullyClippedCore peak-luminance ratio 0.7435188. Isolated pre-fix chroma/types source reproduces exactly the same failure and metrics; baseline-synthetic.log records it.
+        """
+}
+
+record raw-autotune.evidence.warm-light-blackouts-ledger-20261006/1 : evidence {
+    title "AKR build/check and git diff --check pass. No stale or at-risk records; no prunable scratch remains. AKR-G004 warns about an uncommitted watched path and the pre-existing missing .agent/handoffs/ ignore entry remains a build fact."
+    state verified
+    result pass
+    method command
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    command "akr build; akr check; git diff --check"
+    artifact "docs/evidence/warm-light-blackouts-20261006/README.md"
+    summary """
+        AKR build/check and git diff --check pass. No stale or at-risk records; no prunable scratch remains. AKR-G004 warns about an uncommitted watched path and the pre-existing missing .agent/handoffs/ ignore entry remains a build fact.
+        """
+}
+
+record raw-autotune.evidence.warm-light-blackouts-originals-20261006/1 : evidence {
+    title "Both original ARWs reproduce broad dark cyan patches in pre-encoder PNGs; stage dumps place onset at chroma denoising and --chroma-denoise 0 removes them. Corrected renders visually remove the patches; fixed-crop cyan counts fall 4762->0 and 27748->792. Four daylight/sky/Samsung control PNGs remain byte-identical, two guided-denoised controls show no new broad halo on inspection, and both corrected originals are identical across one/default thread pools."
+    state verified
+    result pass
+    method observation
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    artifact "docs/evidence/warm-light-blackouts-20261006/README.md"
+    summary """
+        Both original ARWs reproduce broad dark cyan patches in pre-encoder PNGs; stage dumps place onset at chroma denoising and --chroma-denoise 0 removes them. Corrected renders visually remove the patches; fixed-crop cyan counts fall 4762->0 and 27748->792. Four daylight/sky/Samsung control PNGs remain byte-identical, two guided-denoised controls show no new broad halo on inspection, and both corrected originals are identical across one/default thread pools.
+        """
+}
+
+record raw-autotune.evidence.warm-light-blackouts-regression-20261006/1 : evidence {
+    title "12 chroma tests pass. The new warm-light regression was first observed failing on pre-fix code: neutral [0.01,0.01,0.01] became [-0.032416135,0.018717423,0.04854527]; after same-domain chroma scaling it passes hue-order and per-pixel luminance assertions."
+    state verified
+    result pass
+    method command
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    command "cargo test --profile debug-release --lib chroma::tests -- --nocapture"
+    artifact "docs/evidence/warm-light-blackouts-20261006/chroma-tests.log"
+    summary """
+        12 chroma tests pass. The new warm-light regression was first observed failing on pre-fix code: neutral [0.01,0.01,0.01] became [-0.032416135,0.018717423,0.04854527]; after same-domain chroma scaling it passes hue-order and per-pixel luminance assertions.
+        """
+}
+
+record raw-autotune.evidence.warm-light-blackouts-validation-20261006/1 : evidence {
+    title "411 tests pass with only the separately reproduced existing harmonic-quality failure excluded. Strict all-target Clippy and targeted chroma/types rustfmt pass. Whole-tree fmt has only existing raw_highlight formatting differences; preserved and documented. Both original renders pass check_surrounds.py."
+    state verified
+    result pass
+    method command
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    command "cargo test --profile debug-release --all-targets -- --skip synthetic::tests::harmonic_bench_exposes_absolute_quality_across_fixture_families"
+    artifact "docs/evidence/warm-light-blackouts-20261006/README.md"
+    summary """
+        411 tests pass with only the separately reproduced existing harmonic-quality failure excluded. Strict all-target Clippy and targeted chroma/types rustfmt pass. Whole-tree fmt has only existing raw_highlight formatting differences; preserved and documented. Both original renders pass check_surrounds.py.
         """
 }
 

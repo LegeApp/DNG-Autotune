@@ -1,0 +1,15 @@
+{
+  "1190": {
+    "dark_cyan_pixels": 4762,
+    "crop_pixels": 577200
+  },
+  "1219": {
+    "dark_cyan_pixels": 27748,
+    "crop_pixels": 223200
+  }
+}
+Traceback (most recent call last):
+  File "/media/dk/templaros-root/@home/dk/rust-projects/raw-autotune/docs/evidence/warm-light-blackouts-20261006/check_surrounds.py", line 37, in <module>
+    assert all(r["dark_cyan_pixels"] < 1500 for r in results.values()), "lamp-surround blackout"
+           ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: lamp-surround blackout

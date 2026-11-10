@@ -46,6 +46,17 @@ record raw-autotune.papercut.a-fresh-evidence-add-used-an-inferred-expansion/1 :
     created_at 2026-08-10
 }
 
+record raw-autotune.papercut.a-multi-file-apply-patch-was-rejected-because/1 : papercut {
+    title "A multi-file apply_patch was rejected because one documentation context…"
+    state verified
+    statement """
+        A multi-file apply_patch was rejected because one documentation context line omitted its opening backtick; no files changed, and the corrected patches were applied separately.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    author "codex"
+    created_at 2026-09-06
+}
+
 record raw-autotune.papercut.a-powershell-measure-object-call-using-a/1 : papercut {
     title "A PowerShell Measure-Object call using a calculated-property hashtable…"
     state verified
@@ -228,6 +239,29 @@ record raw-autotune.papercut.akr-supersede-documented-with-a-replacement-key/1 :
     created_at 2026-08-10
 }
 
+record raw-autotune.papercut.all-target-strict-clippy-is-blocked-by-three/1 : papercut {
+    title "All-target strict Clippy is blocked by three pre-existing warnings in…"
+    state superseded
+    statement """
+        All-target strict Clippy is blocked by three pre-existing warnings in untouched examples/probe-highlight-gt.rs: type_complexity at lines 45/157 and too_many_arguments at line 148. Run strict Clippy on library, binaries, tests and the new benchmark separately; record the all-target limitation.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    author "codex"
+    created_at 2026-09-06
+}
+
+record raw-autotune.papercut.all-target-strict-clippy-is-blocked-by-three/2 : papercut {
+    title "All-target strict Clippy is blocked by three pre-existing warnings in…"
+    state withdrawn
+    statement """
+        All-target strict Clippy is blocked by three pre-existing warnings in untouched examples/probe-highlight-gt.rs: type_complexity at lines 45/157 and too_many_arguments at line 148. Run strict Clippy on library, binaries, tests and the new benchmark separately; record the all-target limitation.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    supersedes [ @raw-autotune.papercut.all-target-strict-clippy-is-blocked-by-three/1 ]
+    author "codex"
+    created_at 2026-09-06
+}
+
 record raw-autotune.papercut.camsdd-is-a-30-class-scene-jpeg-dataset-and-has/1 : papercut {
     title "CamSDD is a 30-class scene-JPEG dataset and has no colour chart; the…"
     state verified
@@ -259,6 +293,49 @@ record raw-autotune.papercut.cargo-test-accepts-only-one-positional-test/1 : pap
     observed_at git:40ae8487291b0e5c20174966c27a02ff0619d6bd
     author "codex"
     created_at 2026-08-10
+}
+
+record raw-autotune.papercut.clippy-s-assign-op-pattern-suggested-reversing/1 : papercut {
+    title "Clippy's assign_op_pattern suggested reversing multiplication operands…"
+    state verified
+    statement """
+        Clippy's assign_op_pattern suggested reversing multiplication operands in the luma buffer-reuse step. Kept the reference arithmetic spelling via a named intercept value and reran lint/tests.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    author "codex"
+    created_at 2026-09-06
+}
+
+record raw-autotune.papercut.default-rg-file-discovery-skipped-the-external/1 : papercut {
+    title "Default rg file discovery skipped the external ARW collection due to…"
+    state superseded
+    statement """
+        Default rg file discovery skipped the external ARW collection due to ignore rules; --no-ignore exposed the original RAW files once the user identified their directory.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    author "codex"
+    created_at 2026-10-06
+}
+
+record raw-autotune.papercut.default-rg-file-discovery-skipped-the-external/2 : papercut {
+    title "Default rg file discovery skipped the external ARW collection due to…"
+    state withdrawn
+    statement """
+        Withdrawn: --no-ignore found older ARW files but not the requested originals. The previous statement incorrectly attributed the missing samples to ignore rules; the supplied folder ends at _DSC1140.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    supersedes [ @raw-autotune.papercut.default-rg-file-discovery-skipped-the-external/1 ]
+}
+
+record raw-autotune.papercut.during-the-warm-light-blackout-fix-cargo-fmt/1 : papercut {
+    title "During the warm-light blackout fix, cargo fmt --all -- --check reports…"
+    state verified
+    statement """
+        During the warm-light blackout fix, cargo fmt --all -- --check reports only pre-existing formatting differences in src/raw_highlight.rs. The unrelated highlight edits are preserved; changed chroma/types files pass targeted rustfmt.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    author "codex"
+    created_at 2026-10-06
 }
 
 record raw-autotune.papercut.fff-find-files-again-closed-its-transport-while/1 : papercut {
@@ -318,6 +395,17 @@ record raw-autotune.papercut.forwarding-six-full-resolution-diagnostic-pngs/1 : 
     created_at 2026-08-08
 }
 
+record raw-autotune.papercut.full-suite-validation-of-the-blackout-fix-hit/1 : papercut {
+    title "Full-suite validation of the blackout fix hit…"
+    state verified
+    statement """
+        Full-suite validation of the blackout fix hit synthetic::tests::harmonic_bench_exposes_absolute_quality_across_fixture_families (FullyClippedCore peak_luminance_ratio 0.7435188). An isolated copy with pre-fix chroma/types reproduces the identical failure; this pre-existing highlight issue is unrelated to denoising. All 411 remaining tests pass.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    author "codex"
+    created_at 2026-10-06
+}
+
 record raw-autotune.papercut.grade-sky-py-reported-zero-pairs-on-a-normal/1 : papercut {
     title "`grade_sky.py` reported zero pairs on a normal recursive batch output…"
     state verified
@@ -363,6 +451,17 @@ record raw-autotune.papercut.imagemagick-crop-review-composition-initially/1 : p
     created_at 2026-08-09
 }
 
+record raw-autotune.papercut.imagemagick-on-this-machine-cannot-decode-jpeg/1 : papercut {
+    title "ImageMagick on this machine cannot decode JPEG XL (no decode delegate);…"
+    state verified
+    statement """
+        ImageMagick on this machine cannot decode JPEG XL (no decode delegate); use a libjxl-capable decoder to inspect the blackout samples.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    author "codex"
+    created_at 2026-10-06
+}
+
 record raw-autotune.papercut.knowledge-context-rejects-a-completed-work/1 : papercut {
     title "knowledge.context rejects a completed work record even when a follow-up…"
     state verified
@@ -386,6 +485,17 @@ record raw-autotune.papercut.knowledge-explain-observation-and-knowledge/1 : pap
     created_at 2026-08-09
 }
 
+record raw-autotune.papercut.knowledge-revise-rejected-an-otherwise-complete/1 : papercut {
+    title "knowledge.revise rejected an otherwise complete request because…"
+    state verified
+    statement """
+        knowledge.revise rejected an otherwise complete request because base_rev is mandatory; supplied the known revision on retry. The local .cargo/config.toml does not exist, so build settings come from Cargo.toml and environment.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    author "codex"
+    created_at 2026-09-06
+}
+
 record raw-autotune.papercut.knowledge-search-and-knowledge-start-via-the/1 : papercut {
     title "knowledge.search and knowledge.start via the akr MCP tool repeatedly…"
     state verified
@@ -395,6 +505,17 @@ record raw-autotune.papercut.knowledge-search-and-knowledge-start-via-the/1 : pa
     observed_at git:ff74d3b248f65ea98bde93578a3b95c80a647181
     author "fugu"
     created_at 2026-08-07
+}
+
+record raw-autotune.papercut.knowledge-start-for-a-cpu-memory-optimization/1 : papercut {
+    title "knowledge.start for a CPU/memory optimization pass found no planning…"
+    state verified
+    statement """
+        knowledge.start for a CPU/memory optimization pass found no planning match and scanned model virtualenv files in its non-authoritative fallback. Initial file discovery also assumed a benches directory that does not exist; use existing tests/examples instead.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    author "codex"
+    created_at 2026-09-06
 }
 
 record raw-autotune.papercut.mcp-akr-tools-knowledge-search-knowledge/1 : papercut {
@@ -443,11 +564,23 @@ record raw-autotune.papercut.re-running-stage-dumps-into-an-explicit-tmp/1 : pap
 
 record raw-autotune.papercut.refreshing-the-retained-sky-stage-evaluation-on/1 : papercut {
     title "Refreshing the retained sky-stage evaluation on Linux failed because…"
-    state verified
+    state superseded
     statement """
         Refreshing the retained sky-stage evaluation on Linux failed because evaluate_sky_stages.py selected target/release/examples/probe-png16.exe, a Windows binary, and got Exec format error. Probe selection should prefer the host-native executable or validate it before launch.
         """
     observed_at git:ebe3125f684fe47c0711bfb513580717a741f31e
+    author "codex"
+    created_at 2026-08-28
+}
+
+record raw-autotune.papercut.refreshing-the-retained-sky-stage-evaluation-on/2 : papercut {
+    title "Refreshing the retained sky-stage evaluation on Linux failed because…"
+    state withdrawn
+    statement """
+        Refreshing the retained sky-stage evaluation on Linux failed because evaluate_sky_stages.py selected target/release/examples/probe-png16.exe, a Windows binary, and got Exec format error. Probe selection should prefer the host-native executable or validate it before launch.
+        """
+    observed_at git:ebe3125f684fe47c0711bfb513580717a741f31e
+    supersedes [ @raw-autotune.papercut.refreshing-the-retained-sky-stage-evaluation-on/1 ]
     author "codex"
     created_at 2026-08-28
 }
@@ -488,11 +621,23 @@ record raw-autotune.papercut.staging-the-spatial-floor-csv-warned-that-crlf/1 : 
 
 record raw-autotune.papercut.started-a-381-file-dry-run-spatial-highlight/1 : papercut {
     title "Started a 381-file --dry-run --spatial-highlight-floor 1 census for the…"
-    state verified
+    state superseded
     statement """
         Started a 381-file --dry-run --spatial-highlight-floor 1 census for the floor sweep, then found declined frames drop clipped_cfa_sites (HighlightReport::into_report hardcodes 0; only spatial_report_and_uncertainty copies the raw count). Killed the run; the fold belongs in color.rs before another corpus pass.
         """
     observed_at git:00c933876fdd4fb9b7bec041cb78dc5474a02c18
+    author "grok"
+    created_at 2026-08-27
+}
+
+record raw-autotune.papercut.started-a-381-file-dry-run-spatial-highlight/2 : papercut {
+    title "Started a 381-file --dry-run --spatial-highlight-floor 1 census for the…"
+    state withdrawn
+    statement """
+        Started a 381-file --dry-run --spatial-highlight-floor 1 census for the floor sweep, then found declined frames drop clipped_cfa_sites (HighlightReport::into_report hardcodes 0; only spatial_report_and_uncertainty copies the raw count). Killed the run; the fold belongs in color.rs before another corpus pass.
+        """
+    observed_at git:00c933876fdd4fb9b7bec041cb78dc5474a02c18
+    supersedes [ @raw-autotune.papercut.started-a-381-file-dry-run-spatial-highlight/1 ]
     author "grok"
     created_at 2026-08-27
 }
@@ -535,6 +680,17 @@ record raw-autotune.papercut.the-akr-cli-search-syntax-differs-from-the-mcp/1 : 
     about "akr"
     author "codex"
     created_at 2026-08-09
+}
+
+record raw-autotune.papercut.the-akr-context-cli-requires-goal-key-although/1 : papercut {
+    title "The akr context CLI requires --goal KEY although knowledge_context uses…"
+    state verified
+    statement """
+        The akr context CLI requires --goal KEY although knowledge_context uses a goal field; retry with --goal after positional-key invocation failed.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    author "codex"
+    created_at 2026-10-06
 }
 
 record raw-autotune.papercut.the-corpus-smoke-command-combined-summary-file/1 : papercut {

@@ -24,7 +24,6 @@ const HARMONIC_SWEEPS: usize = 240;
 const HARMONIC_POLISH_SWEEPS: usize = 60;
 const DIRECT_SOLVE_MAX_UNKNOWNS: usize = 1 << 14;
 const MAX_AFFINE_EXTRAPOLATION_SPANS: f32 = 3.0;
-const HIGH_GAIN_COLOR_SLOPE: f32 = 2.5;
 const GUIDE_K: f32 = 0.15;
 const WEIGHT_FLOOR: f32 = 1.0e-4;
 const KNEE_LOW: f32 = 0.80;
@@ -1155,14 +1154,15 @@ fn soft_extrapolation_limit(value: f32, measured_min: f32, measured_max: f32) ->
     }
 }
 
-fn fit_data(line: LineFit, current: &[[f32; 3]], index: usize, bound_extrapolation: bool) -> f32 {
-    let high_gain_color_fit = line.slopes[..line.guide_count]
-        .iter()
-        .any(|slope| slope.abs() > HIGH_GAIN_COLOR_SLOPE);
+fn fit_data(line: LineFit, current: &[[f32; 3]], index: usize) -> f32 {
+    // Guides are always read through the soft measured-range limit, including
+    // on fully-clipped cells. The iterative sweep re-evaluates this term on
+    // its own evolving output 300 times, so an unbounded guide is feedback,
+    // not data: `_DSC0899.ARW` region 15 (loop gain 1.19 through a hot
+    // two-guide fit) went from 6 to 2.7e11 across the sweeps and rendered as
+    // a solarized box. The limit is a no-op within 2.5 spans of the measured
+    // guide range, so in-distribution cells are untouched.
     let bounded_guide = |slot: usize| {
-        if !bound_extrapolation || !high_gain_color_fit {
-            return current[index][line.guides[slot]];
-        }
         soft_extrapolation_limit(
             current[index][line.guides[slot]],
             line.guide_min[slot],
@@ -1300,9 +1300,7 @@ fn solve_region_direct(
                 let weight = 8.0 * line.r2 / (1.05 - line.r2).max(0.05);
                 diagonal += f64::from(weight);
                 rhs[row] += f64::from(
-                    weight
-                        * fit_data(line, current, i, grid.valid[i] != [false; 3])
-                            .max(grid.floor[i][target]),
+                    weight * fit_data(line, current, i).max(grid.floor[i][target]),
                 );
             }
             triplets.push(Triplet::new(row, row, diagonal));
@@ -1455,8 +1453,8 @@ fn harmonic_prediction(
                         denominator += w;
                     }
                     if let Some(line) = fit {
-                        let data = fit_data(line, &current, i, grid.valid[i] != [false; 3])
-                            .max(grid.floor[i][target]);
+                        let data =
+                            fit_data(line, &current, i).max(grid.floor[i][target]);
                         // A near-perfect colour line is stronger evidence than
                         // four neighbouring guesses. The denominator softens
                         // rapidly near the R² gate, so weak fits cannot paint an
@@ -2715,6 +2713,98 @@ mod tests {
         assert_eq!(first_report.solver_fallbacks, 0);
     }
 
+    /// Deterministic zero-mean texture in `[-0.5, 0.5)` for the hot-fit
+    /// fixtures below.
+    fn hot_hash(x: usize, y: usize, salt: u64) -> f32 {
+        let mut h = (x as u64)
+            .wrapping_mul(73856093)
+            ^ (y as u64).wrapping_mul(19349663)
+            ^ salt.wrapping_mul(83492791);
+        h ^= h >> 13;
+        h = h.wrapping_mul(1274126177);
+        h ^= h >> 16;
+        (h % 1000) as f32 / 1000.0 - 0.5
+    }
+
+    /// Shoulder texture whose colour lines reproduce `_DSC0899.ARW` region 15:
+    /// green and blue track one shared gradient (near-collinear predictors,
+    /// independence just above the two-guide gate), while red loads on their
+    /// difference, so the two-guide red fit comes out hot
+    /// (`[~2.4, ~-2.0]`) and the sweep loop gain exceeds one. All channels
+    /// stay below the sensor knee and the clip ramp.
+    fn hot_fit_shoulder(gx: usize, gy: usize) -> [f32; 3] {
+        const EPSILON_WOBBLE: f32 = 0.08;
+        let gradient =
+            0.15 + 0.55 * (gx + gy) as f32 / 272.0 + 0.1 * hot_hash(gx, gy, 1);
+        let green = gradient.clamp(0.1, 0.7);
+        let wobble = hot_hash(gx, gy, 2);
+        let blue = (green + EPSILON_WOBBLE * wobble).clamp(0.05, 0.75);
+        let red = (0.44 * green - 2.0 * EPSILON_WOBBLE * wobble + 0.05).clamp(0.03, 0.5);
+        [red, green, blue]
+    }
+
+    #[test]
+    fn iterative_harmonic_sweep_stays_bounded_on_a_large_clipped_core() {
+        // `_DSC0899.ARW` (2026-09-29): a 64k-cell overcast-sky core forced the
+        // iterative fallback, whose colour-line data term re-extrapolated on its
+        // own evolving guides with no bound. A multicollinearity-inflated
+        // two-guide fit gave the sweep loop gain above one, and 300 sweeps took
+        // it from 6 to 2.7e11, which the joint stage then spread across all
+        // three channels (CFA max lift 1.4e11) and the tone map rendered as a
+        // solarized box. The affine fit must stay within a few spans of its
+        // measured guide range on every cell, so the sweep has a fixed point.
+        let width = 272_usize;
+        let height = 272_usize;
+        let captured = mosaic(width, height, |x, y| {
+            let gx = x / 2;
+            let gy = y / 2;
+            // 132x132 fully-clipped quads = 17 424 unknowns per channel, past
+            // the direct solver's ceiling, so this must take the iterative path.
+            if (2..134).contains(&gx) && (2..134).contains(&gy) {
+                return [1.0, 1.0, 1.0];
+            }
+            hot_fit_shoulder(gx, gy)
+        });
+        let mut candidate = captured.clone();
+        let report = reconstruct_cfa(
+            &mut candidate,
+            width,
+            height,
+            &rggb(),
+            None,
+            ReconstructionOptions {
+                white_balance: [1.0; 3],
+                strength: 1.0,
+                method: HighlightMethod::Harmonic,
+                clipped_fraction_floor: 0.0,
+            },
+        )
+        .unwrap();
+        assert_eq!(report.method, HighlightMethod::Harmonic);
+        assert_eq!(
+            report.solver_fallbacks, 1,
+            "the core must force the iterative seam this test guards"
+        );
+        assert!(report.reconstructed_cfa_sites > 0);
+        let mut peak = 0.0_f32;
+        for (i, &sample) in candidate.iter().enumerate() {
+            assert!(
+                sample.is_finite(),
+                "non-finite reconstruction at site {i}: {sample}"
+            );
+            peak = peak.max(sample);
+        }
+        assert!(
+            peak < 50.0,
+            "iterative sweep ran away: peak reconstructed sample {peak}"
+        );
+        assert!(
+            report.max_lift < 50.0,
+            "reported lift ran away: {}",
+            report.max_lift
+        );
+    }
+
     #[test]
     fn a_failed_direct_solve_leaves_the_buffer_untouched() {
         // The direct solve edits `current` in place instead of working on a
@@ -2878,12 +2968,16 @@ mod tests {
         };
         let current = [[2.0, 0.0, 0.0]];
         let supported_max = 0.3 + MAX_AFFINE_EXTRAPOLATION_SPANS * (0.3 - 0.1);
-        let valid = [true, false, false];
-        assert_eq!(
-            fit_data(line, &current, 0, valid != [false; 3]),
-            0.05 + 3.0 * supported_max
-        );
-        assert_eq!(fit_data(line, &current, 0, false), 6.05);
+        // The bound holds for every cell, including fully-clipped ones: the
+        // old exemption let the iterative sweep re-extrapolate on its own
+        // output and run away (`_DSC0899.ARW`, 2.7e11). A low-gain fit on an
+        // in-range guide is unaffected.
+        assert_eq!(fit_data(line, &current, 0), 0.05 + 3.0 * supported_max);
+        let mild = LineFit {
+            slopes: [1.5, 0.0],
+            ..line
+        };
+        assert_eq!(fit_data(mild, &[[0.2, 0.0, 0.0]], 0), 0.05 + 1.5 * 0.2);
         assert_eq!(
             soft_extrapolation_limit(current[0][0], 0.1, 0.3),
             supported_max

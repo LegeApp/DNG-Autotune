@@ -8,6 +8,13 @@
 //! cargo run --release --example probe-highlight-gt -- \
 //!   raw/raw_backlit2/_DSC1345.ARW raw/raw_backlit2/_DSC1346.ARW 3.68
 
+// ponytail: this diagnostic probe passes and returns wide unnamed tuples of
+// parallel Vec<f64> because it is a one-off measurement script, not library
+// code. Allowed here so that `cargo clippy --all-targets -- -D warnings`,
+// which AGENTS.md names as the gate, passes tree-wide; if this probe ever
+// becomes something people maintain, give `gather` a named result struct.
+#![allow(clippy::type_complexity, clippy::too_many_arguments)]
+
 use raw_autotune::color::{DevelopOptions, WorkingSpace};
 use raw_autotune::oklab;
 use raw_autotune::raw_highlight::HighlightMethod;

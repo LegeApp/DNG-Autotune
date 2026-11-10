@@ -50,7 +50,10 @@ def probe_png16_command() -> list[str]:
     if override:
         return [override]
     root = Path(__file__).resolve().parent.parent
-    for name in ("probe-png16.exe", "probe-png16"):
+    # Native name first: cargo only ever writes ".exe" on Windows, so this order
+    # is correct on both hosts and stops a stale Windows binary left in
+    # target/release/examples from being picked on Linux (Exec format error).
+    for name in ("probe-png16", "probe-png16.exe"):
         candidate = root / "target" / "release" / "examples" / name
         if candidate.is_file():
             return [str(candidate)]

@@ -1,0 +1,152 @@
+git status --short
+ M .akr/akr.lock
+ M .akr/records/raw-autotune/evidence.akr
+ M .akr/records/raw-autotune/observations.akr
+ M .akr/records/raw-autotune/papercuts.akr
+ M .akr/records/raw-autotune/work.akr
+ M CHANGELOG.md
+ M docs/generated/ACTIVE-WORK.md
+ M docs/generated/CURRENT-STATE.md
+ M docs/generated/DECISION-HISTORY.md
+ M docs/generated/OPEN-QUESTIONS.md
+ M docs/generated/PAPERCUTS.md
+ M docs/generated/REVIEW-REQUIRED.md
+ M docs/generated/ROADMAP.md
+ M examples/probe-highlight-gt.rs
+ M src/chroma.rs
+ M src/luma.rs
+ M src/memory.rs
+ M src/raw_highlight.rs
+ M src/types.rs
+ M tools/evaluate_sky_stages.py
+?? docs/evidence/denoise-performance-20260906.md
+?? docs/evidence/warm-light-blackouts-20261006/
+?? examples/bench-chroma.rs
+?? research/An-adaptive-Correction-Deep-Learning-based-Zero-Reference-Approach-for-Low-Light-Images.pdf
+?? research/Illumination-estimation-for-nature-preserving-low-light-image-enhancement.pdf
+?? research/original-pdfs-do-not-read-if-markdowns-present--saves-tokens/Rouf2012GDC.pdf
+?? research/original-pdfs-do-not-read-if-markdowns-present--saves-tokens/mantiuk08datm.pdf
+?? research/original-pdfs-do-not-read-if-markdowns-present--saves-tokens/marnerides2021.pdf
+?? tests/support/
+
+akr build
+parsed 435 revisions in 10 files
+resolved 325 heads, 110 superseded revisions
+0 stale records, 0 at risk (see akr review-queue)
+wrote docs/generated/ (7 views, 7 changed)
+wrote akr.lock
+indexed 435 revisions (258 full-text)
+source index current
+
+akr check
+akr check — raw-autotune
+  325 records, 435 revisions, 10 files
+  commit (none), grammar 0.1, vocabulary 0.2, today 2026-10-06
+
+  stage A  parse          435 revisions       ok
+  stage B  type-check     435 revisions       ok
+  stage C  link          422 references      ok
+  stage D  resolve        325 heads           ok
+
+  resolve detail
+    heads                        258 live, 67 resolved by supersession chain
+    supersession chains          85 (raw-autotune.assessment.scene-evidence-usefulness,
+                                     raw-autotune.decision.vivid-is-a-sony-daylight-look-standard-is-the-hue-faithful-choice,
+                                     raw-autotune.evidence.backlit-foliage-glow-is-exposure-20260810,
+                                     raw-autotune.evidence.c5-acceptance-20260826,
+                                     raw-autotune.evidence.compression-highlight-default-rollback-identity-20260810,
+                                     raw-autotune.evidence.compression-highlight-paired-gate-20260810,
+                                     raw-autotune.evidence.compression-highlight-regression-gate-20260810,
+                                     raw-autotune.evidence.compression-highlight-sky-gate-20260810,
+                                     raw-autotune.evidence.compression-ratio-batch-gate,
+                                     raw-autotune.evidence.encoder-hints-real-frames,
+                                     raw-autotune.evidence.encoder-hints-render-neutral,
+                                     raw-autotune.evidence.exact-lens-profile-gate,
+                                     raw-autotune.evidence.harmonic-default-output-identity-20260810,
+                                     raw-autotune.evidence.harmonic-default-output-identity-committed-20260810,
+                                     raw-autotune.evidence.harmonic-neutral-fallback-20260827,
+                                     raw-autotune.evidence.highlight-fringe-origin-controls,
+                                     raw-autotune.evidence.highlight-white-path-regression-gate,
+                                     raw-autotune.evidence.highlight-white-path-target-grade,
+                                     raw-autotune.evidence.night-day-ev100-separation-20260813,
+                                     raw-autotune.evidence.night-day-tone-pixel-gate-20260813,
+                                     raw-autotune.evidence.profile-experiment-regression-gate,
+                                     raw-autotune.evidence.profile-memory-safety-gate,
+                                     raw-autotune.evidence.residual-purple-sky-scope-review,
+                                     raw-autotune.evidence.scene-corpus-rtx4060,
+                                     raw-autotune.evidence.scene-policy-remains-observational,
+                                     raw-autotune.evidence.scene-policy-report,
+                                     raw-autotune.evidence.scene-rtx4060-pixel-identity-20260813,
+                                     raw-autotune.evidence.scene-rtx4060-vulkan-20260813,
+                                     raw-autotune.evidence.scene-visual-audit,
+                                     raw-autotune.evidence.semantic-inference-is-observational-20260813,
+                                     raw-autotune.evidence.semantic-pixel-identity-20260813,
+                                     raw-autotune.evidence.semantic-sidecar-and-masks-20260813,
+                                     raw-autotune.evidence.semantic-sky-camera-grade,
+                                     raw-autotune.evidence.semantic-sky-chroma-ablation,
+                                     raw-autotune.evidence.semantic-sky-chroma-camera-grade,
+                                     raw-autotune.evidence.semantic-sky-feature-off,
+                                     raw-autotune.evidence.semantic-sky-four-frame-ablation,
+                                     raw-autotune.evidence.sky-corpus-dry-run-20260816,
+                                     raw-autotune.evidence.sky-corpus-dry-run-20260816-r2,
+                                     raw-autotune.evidence.sky-final-output-20260816,
+                                     raw-autotune.evidence.sky-local-tone-hdr-20260816,
+                                     raw-autotune.evidence.sky-local-tone-hdr-20260816-r2,
+                                     raw-autotune.evidence.sky-output-determinism-20260816,
+                                     raw-autotune.evidence.sky-output-determinism-20260816-r2,
+                                     raw-autotune.evidence.sky-stage-attribution-20260816,
+                                     raw-autotune.evidence.sky-stage-attribution-20260816-r2,
+                                     raw-autotune.evidence.slice-5-dsc1289-archive-boundaries-20260816,
+                                     raw-autotune.evidence.slice-5-release-corpus-memory-determinism-20260816,
+                                     raw-autotune.observation.bundled-huesatmap-is-unpaired-uninterpolated-and-unchecked,
+                                     raw-autotune.observation.remaining-work-blocked-on-user-captures,
+                                     raw-autotune.observation.slice8-and-candidate-d-unblocked-20260828,
+                                     raw-autotune.observation.spatial-highlight-false-colour-on-clipped-foliage,
+                                     raw-autotune.observation.the-bundled-huesatmap-now-travels-with-its-own-profile,
+                                     raw-autotune.papercut.all-target-strict-clippy-is-blocked-by-three,
+                                     raw-autotune.papercut.default-rg-file-discovery-skipped-the-external,
+                                     raw-autotune.papercut.refreshing-the-retained-sky-stage-evaluation-on,
+                                     raw-autotune.papercut.started-a-381-file-dry-run-spatial-highlight,
+                                     raw-autotune.papercut.state-only-revise-on-sealed-work-head-l002,
+                                     raw-autotune.question.deleted-chroma-hull-clamp,
+                                     raw-autotune.question.fully-clipped-core-threshold,
+                                     raw-autotune.question.grid-valid-mean-confidence,
+                                     raw-autotune.question.memory-planner-cannot-use-the-spatial-floor,
+                                     raw-autotune.question.prediction-band-below-clip-ramp,
+                                     raw-autotune.question.purple-sky-standing-after-slice-5,
+                                     raw-autotune.question.spatial-highlight-floor-not-swept,
+                                     raw-autotune.question.status-doc-standing-verification,
+                                     raw-autotune.question.strength-compounding-is-unreachable,
+                                     raw-autotune.question.unfitted-partial-cell-floor,
+                                     raw-autotune.work.calibrated-hue-sat-table-candidate-d,
+                                     raw-autotune.work.compression-aware-highlight-ratio-promotion,
+                                     raw-autotune.work.guided-chroma-pass-fusion,
+                                     raw-autotune.work.harmonic-highlight-experiment,
+                                     raw-autotune.work.midtone-shadow-contrast-versus-reference-renderers,
+                                     raw-autotune.work.night-low-light-rendering,
+                                     raw-autotune.work.phase-4-backlit-scene-lighting-wiring,
+                                     raw-autotune.work.raw-pyramid-highlight-baseline,
+                                     raw-autotune.work.resolve-slice-5-open-questions,
+                                     raw-autotune.work.rollback-compression-highlight-ratio-default,
+                                     raw-autotune.work.scene-evidence-corpus-policy,
+                                     raw-autotune.work.scene-model-pack,
+                                     raw-autotune.work.semantic-sky-chromatic-ablation,
+                                     raw-autotune.work.semantic-sky-highlight-ablation,
+                                     raw-autotune.work.slice-8-local-tone-sky-ground-hdr-evaluation,
+                                     raw-autotune.work.train-camsdd-scene-classifier,
+                                     raw-autotune.work.warm-light-blackouts)
+    dispositions checked          0 unfinished children, 0 dispositioned
+    topics                        2 on live records, no overlapping pair
+    plan_of_record                0 live, 0 superseded
+    acceptance                    159 checks, 106 satisfied
+    sealed revisions             435 hashed, 435 match akr.lock
+    contradictions                0 declared, 0 acknowledged
+
+  build facts (not diagnostics):
+    0 records stale, 0 at risk — see `akr review-queue`
+    17 GB of scratch in 15 entries, 10 kept — nothing prunable
+    .gitignore is missing 1 entry(ies) `akr init` now writes: .agent/handoffs/ — add them, or these paths accumulate untracked
+
+warning[AKR-G004]: 1 watched path(s) have uncommitted changes
+help: freshness is computed from committed history only (see V-101)
+

@@ -2,6 +2,22 @@
 
 ## Unreleased — a standalone front-end
 
+### Correct cyan/black surrounds around bright lights
+
+The guided chroma denoiser fitted unbounded scene-linear colour differences
+against a bounded luminance guide. Bright warm lamps could drive that fit past
+neutral into cyan in the surrounding shadows, producing the dark patches seen
+in `_DSC1190` and `_DSC1219` before JPEG XL encoding.
+
+The guided path now divides colour differences by the guide's own
+`max(Y, 0) + MID_GRAY` scale before filtering and restores it afterwards.
+Per-pixel luminance is preserved; no lamp detector, colour mask, or new clipping
+rule is involved. The box-only and inactive denoising paths are unchanged.
+The automatic profile advances to `archive-auto-v9` because guided-denoised
+pixels change. A warm-light regression fails on the old implementation and
+passes after the correction; both original RAWs were re-rendered and inspected.
+See [measurements and comparisons](docs/evidence/warm-light-blackouts-20261006/README.md).
+
 ### The memory budget was 7% under the cost it exists to bound
 
 `PEAK_BYTES_PER_PIXEL` was fitted at 0.1.18 from a corpus maximum of 52.4 B/px

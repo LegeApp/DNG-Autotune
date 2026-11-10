@@ -78,6 +78,78 @@ record raw-autotune.observation.corpus-per-class-precision-hand-review/1 : obser
     method manual
 }
 
+record raw-autotune.observation.gates-and-probe-friction-cleared-20260908/1 : observation {
+    title "The all-target clippy gate passes tree-wide again, and the sky-stage probe picks the host-native binary"
+    state verified
+    statement """
+        Three logged frictions are gone, verified by running the commands rather than
+        reading the code.
+
+        1. `cargo clippy --all-targets -- -D warnings` now exits 0 for the whole crate.
+        It had been failing on three diagnostics in `examples/probe-highlight-gt.rs`
+        that nobody had touched -- type_complexity at 45 and 157, too_many_arguments at
+        148 -- which forced the documented gate to be run piecewise (library, binaries,
+        tests and benchmark separately) and the limitation to be recorded each time.
+        The three are now allowed at file scope with a comment saying why: that file is
+        a 262-line one-off measurement probe whose `gather` takes eight slices and
+        returns eight parallel Vec<f64>, and giving it a named result struct is churn on
+        throwaway code, not a fix. The ceiling is written down at the allow, so if the
+        probe ever becomes something maintained the upgrade path is stated.
+
+        2. `tools/evaluate_sky_stages.py` searched for `probe-png16.exe` before
+        `probe-png16`, so on Linux a stale Windows binary left in
+        target/release/examples won and the run died with Exec format error. The order
+        is reversed, which needs no platform branch because cargo only ever writes the
+        .exe name on Windows: the native binary is found first on Linux, and on Windows
+        the bare name does not exist so the search falls through to the .exe.
+
+        3. A declined spatial pass no longer loses its clipped-site count. This one was
+        already fixed in the source before this pass: `HighlightReport` used to
+        hardcode `clipped_cfa_sites: 0` in `into_report` and only
+        `spatial_report_and_uncertainty` copied the real number, so a
+        `--dry-run --spatial-highlight-floor` census over the corpus would have
+        recorded zeros for every declined frame. highlight.rs:481 now folds
+        `raw.clipped_cfa_sites` into the report unconditionally, documented at 471 and
+        pinned by `a_declined_spatial_pass_still_reports_clipped_cfa_sites`
+        (highlight.rs:1575).
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    method command
+}
+
+record raw-autotune.observation.metadata-seam-consumer-side-landed-20260908/1 : observation {
+    title "The JPXL end of the metadata seam is now complete, and the contract it validates is the bare TIFF blob this crate already emits"
+    state verified
+    statement """
+        Checked while reconciling the imaging cluster's ledgers on 2026-09-08.
+        jpegxl-rs.work.pipeline-metadata-seam moved to completed: the encoder side of
+        the archive seam exists and is tested. Two facts matter to this crate.
+
+        First, the contract holds on both ends without adaptation. JPXL's
+        `Encoder::with_exif` validates that the payload begins with a TIFF byte-order
+        header (II*\0 or MM\0*) and rejects anything else with a typed InvalidOption;
+        it wants a bare TIFF blob and never an APP1 wrapper. That is exactly what
+        `Metadata::exif_payload` produces -- a TiffWriter root IFD plus an ExifIFD, no
+        segment framing (src/metadata.rs:430) -- and the APP1 form is a separate helper
+        used only for JPEG output. `RenderedImage.exif` (src/api.rs:349) carries that
+        same buffer, so an in-memory handoff needs no conversion.
+
+        Second, the colour half of the seam is declarative rather than an ICC blob.
+        JPXL takes a `ColourSpace` of Srgb, LinearSrgb, DisplayP3 or Rec2020 and signals
+        it through the Annex E ColourEncoding bundle, and its lossy VarDCT path refuses
+        non-sRGB input with a typed Unsupported because XYB and its metric are defined
+        on sRGB. So a non-sRGB frame from here must go down JPXL's lossless Modular
+        path, and this crate's `OutputColorSpace` is the field that decides it.
+
+        The dependency arrow is unchanged and was re-verified: no still265, x265 or
+        raw-autotune reference appears anywhere in JPXL's manifests or lockfile, and
+        nothing here depends on JPXL. @raw-autotune.decision.agpl-boundary-and-dependency-direction
+        stands.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    method observation
+}
+
 record raw-autotune.observation.night-invisible-in-fixed-tone-proxy/1 : observation {
     title "Night is not visually present in the fixed-tone proxy; low_light_score stays sole night authority"
     state verified
@@ -392,7 +464,7 @@ record raw-autotune.observation.spatial-highlight-false-colour-on-clipped-foliag
 
 record raw-autotune.observation.spatial-highlight-false-colour-on-clipped-foliage/5 : observation {
     title "Spatial-highlight false colour remains fixed; the profile-calibration change does not reach it"
-    state verified
+    state superseded
     statement """
         Re-checked at 2abb7e77 because that commit touched the watched `src/color.rs`. The change is confined to the branch guarded by `options.hue_sat_map`, which the highlight path never sets, so it cannot reach this behaviour. Confirmed rather than argued: `_DSC1288` and `_DSC1289` rendered with `--highlight-method harmonic` are byte-identical between the pre-change binary built from 31d8288 and this commit, and the 372-file `--dry-run --summary` over the corpus is field-identical bar `elapsed_ms`. The finding of revision 4 stands unchanged.
         """
@@ -406,9 +478,40 @@ record raw-autotune.observation.spatial-highlight-false-colour-on-clipped-foliag
     ]
 }
 
+record raw-autotune.observation.spatial-highlight-false-colour-on-clipped-foliage/6 : observation {
+    title "Spatial-highlight false colour remains fixed; the profile-calibration change does not reach it"
+    state verified
+    statement """
+        Re-checked at 8c6370b5 because 829038de touched the watched
+        `src/raw_highlight.rs` (551 lines) and `src/color.rs`. The finding of
+        revision 4 stands, and revision 5's re-check against the profile-calibration
+        change stands with it. 829038de is the allocation pass: `solve_region_direct`
+        stopped taking a full-frame `current.to_vec()` and a grid-sized row map per
+        connected region in favour of one per-frame `RegionScratch` plus an undo log,
+        `fully_clipped_components` clears only the cells it can have touched, and seven
+        full-frame loops moved onto the rayon pool each split so the arithmetic order
+        inside a pixel is unchanged and the split point cannot be observed. It changes
+        what the solver allocates, not what it computes. Confirmed rather than argued
+        by @raw-autotune.evidence.gate-corpus-unmoved-20260905: 268 files before and
+        after the pass, every field of every per-file report and of the batch summary
+        equal after dropping elapsed_ms. The `src/color.rs` half of that commit is a
+        perf rewrite of `propagate_mosaic_confidence` and does not touch the highlight
+        path's colour handling at all.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    method command
+    watches [ "src/raw_highlight*.rs", "src/color.rs" ]
+    supersedes [ @raw-autotune.observation.spatial-highlight-false-colour-on-clipped-foliage/5 ]
+    verified_by [
+        @raw-autotune.evidence.gate-corpus-unmoved-20260905,
+        @raw-autotune.evidence.harmonic-neutral-fallback-20260827,
+        @raw-autotune.evidence.sky-stage-attribution-20260816-r2
+    ]
+}
+
 record raw-autotune.observation.the-bundled-huesatmap-now-travels-with-its-own-profile/1 : observation {
     title "The bundled A7C HueSatMap now runs with its own matrix, interpolates its illuminants on ARW, and is gated on the camera"
-    state verified
+    state superseded
     scope [
         path "profiles/**",
         path "src/color.rs",
@@ -431,6 +534,38 @@ record raw-autotune.observation.the-bundled-huesatmap-now-travels-with-its-own-p
     watches [ "src/huesatmap.rs", "src/color.rs", "src/dngcolor.rs", "profiles/**" ]
     supersedes [
         @raw-autotune.observation.bundled-huesatmap-is-unpaired-uninterpolated-and-unchecked
+    ]
+    verified_by [
+        @raw-autotune.evidence.a-declined-profile-is-an-exact-no-op-20260829,
+        @raw-autotune.evidence.pairing-the-profile-removes-the-hue-rotation-20260829
+    ]
+}
+
+record raw-autotune.observation.the-bundled-huesatmap-now-travels-with-its-own-profile/2 : observation {
+    title "The bundled A7C HueSatMap now runs with its own matrix, interpolates its illuminants on ARW, and is gated on the camera"
+    state verified
+    scope [
+        path "profiles/**",
+        path "src/color.rs",
+        path "src/dngcolor.rs",
+        path "src/huesatmap.rs"
+    ]
+    statement """
+        The three structural properties recorded in @raw-autotune.observation.bundled-huesatmap-is-unpaired-uninterpolated-and-unchecked no longer hold. Verified on the 102-frame corpus and in `tests/profile_calibration.rs`.
+
+        1. The matrix is the profile's own. `dngcolor::gather` is split into `gather_profile` (calibration) and `attach_neutral` (scene white), because the halves need not come from the same file; `camera_to_working_from_profile` composes the DNG 1.7 model from the DCP's `ColorMatrix1/2` and `ForwardMatrix1/2` while the neutral still comes from the RAW. `ColorTransform::derive_profile` is used only when a table is about to be applied and only when the profile matches.
+
+        2. The illuminants interpolate on every camera. `solve_white` returns the scene CCT from the same solve, so `CalibrationIlluminant1` (Std A) and `CalibrationIlluminant2` (D65) blend on an ARW. All 86 Sony frames now report an interpolated table with a CCT; before, all 86 read `illuminant2` with none, because `camera_to_working_any` requires a DNG `ColorMatrix1` tag an ARW does not carry.
+
+        3. The profile is checked against the file. `HueSatMap::matches_camera` compares `UniqueCameraModel` to the file's make and model, case- and whitespace-insensitively, accepting both the "MAKE MODEL" and bare-model spellings and refusing an anonymous profile outright. On a mismatch neither half applies, `HUESAT` names the profile and the camera, `color.hue_sat_map.skipped` records it, and the batch prints how many files were reached.
+
+        What is left, deliberately: only one profile is bundled, so `--preset vivid` is `standard` plus a warning on every other camera; `ProfileLookTableData` and `ProfileToneCurve` are still not read; and a calibration corrects downward as well as up, so vivid can now reduce chroma where the unpaired table only ever lifted -- 4 of 86 frames lose more than a quarter of the chroma on more than 1% of their bold pixels.
+        """
+    observed_at git:8c6370b5c04e2f3ef67a26e79bd5a3281e2ec365
+    method command
+    watches [ "src/huesatmap.rs", "src/color.rs", "src/dngcolor.rs", "profiles/**" ]
+    supersedes [
+        @raw-autotune.observation.the-bundled-huesatmap-now-travels-with-its-own-profile/1
     ]
     verified_by [
         @raw-autotune.evidence.a-declined-profile-is-an-exact-no-op-20260829,

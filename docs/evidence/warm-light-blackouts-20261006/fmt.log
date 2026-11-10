@@ -1,0 +1,42 @@
+Diff in /media/dk/templaros-root/@home/dk/rust-projects/raw-autotune/src/raw_highlight.rs:1299:
+             if let Some(line) = line {
+                 let weight = 8.0 * line.r2 / (1.05 - line.r2).max(0.05);
+                 diagonal += f64::from(weight);
+[31m-                rhs[row] += f64::from(
+(B[m[31m-                    weight * fit_data(line, current, i).max(grid.floor[i][target]),
+(B[m[31m-                );
+(B[m[32m+                rhs[row] +=
+(B[m[32m+                    f64::from(weight * fit_data(line, current, i).max(grid.floor[i][target]));
+(B[m             }
+             triplets.push(Triplet::new(row, row, diagonal));
+         }
+Diff in /media/dk/templaros-root/@home/dk/rust-projects/raw-autotune/src/raw_highlight.rs:1453:
+                         denominator += w;
+                     }
+                     if let Some(line) = fit {
+[31m-                        let data =
+(B[m[31m-                            fit_data(line, &current, i).max(grid.floor[i][target]);
+(B[m[32m+                        let data = fit_data(line, &current, i).max(grid.floor[i][target]);
+(B[m                         // A near-perfect colour line is stronger evidence than
+                         // four neighbouring guesses. The denominator softens
+                         // rapidly near the R² gate, so weak fits cannot paint an
+Diff in /media/dk/templaros-root/@home/dk/rust-projects/raw-autotune/src/raw_highlight.rs:2716:
+     /// Deterministic zero-mean texture in `[-0.5, 0.5)` for the hot-fit
+     /// fixtures below.
+     fn hot_hash(x: usize, y: usize, salt: u64) -> f32 {
+[31m-        let mut h = (x as u64)
+(B[m[31m-            .wrapping_mul(73856093)
+(B[m[32m+        let mut h = (x as u64).wrapping_mul(73856093)
+(B[m             ^ (y as u64).wrapping_mul(19349663)
+             ^ salt.wrapping_mul(83492791);
+         h ^= h >> 13;
+Diff in /media/dk/templaros-root/@home/dk/rust-projects/raw-autotune/src/raw_highlight.rs:2734:
+     /// stay below the sensor knee and the clip ramp.
+     fn hot_fit_shoulder(gx: usize, gy: usize) -> [f32; 3] {
+         const EPSILON_WOBBLE: f32 = 0.08;
+[31m-        let gradient =
+(B[m[31m-            0.15 + 0.55 * (gx + gy) as f32 / 272.0 + 0.1 * hot_hash(gx, gy, 1);
+(B[m[32m+        let gradient = 0.15 + 0.55 * (gx + gy) as f32 / 272.0 + 0.1 * hot_hash(gx, gy, 1);
+(B[m         let green = gradient.clamp(0.1, 0.7);
+         let wobble = hot_hash(gx, gy, 2);
+         let blue = (green + EPSILON_WOBBLE * wobble).clamp(0.05, 0.75);
