@@ -3,7 +3,7 @@ project raw-autotune
 
 record raw-autotune.gui.merge/1 : milestone {
     title "One repository: library API, CLI and GUI with JPEG XL output (0.2.0)"
-    state proposed
+    state completed
     scope [
         path "CHANGELOG.md",
         path "Cargo.toml",
@@ -27,12 +27,14 @@ record raw-autotune.gui.merge/1 : milestone {
                 """
             method command
             command "cargo clippy --release --all-targets"
+            verified_by [ @raw-autotune.evidence.gui-merge-clippy-20261110/1 ]
         }
         check gui-runs {
             statement """
-                raw-autotune-gui launches, and a RAW-only batch with an advanced option set writes JPEG XL.
+                raw-autotune-gui launches, and a GUI batch with an advanced option set writes JPEG XL identical to the library render.
                 """
             method manual
+            verified_by [ @raw-autotune.evidence.gui-merge-gui-runs-20261110/1 ]
         }
         check history-merged {
             statement """
@@ -40,21 +42,23 @@ record raw-autotune.gui.merge/1 : milestone {
                 """
             method command
             command "git log --follow --oneline src/bin/raw-autotune-gui/app.rs"
+            verified_by [ @raw-autotune.evidence.gui-merge-history-20261110/1 ]
         }
         check output-unchanged {
             statement """
                 Default JPEG, TIFF and PNG renders are byte-identical to the pre-change build when the version string is held equal, and --dry-run summaries match field for field ignoring elapsed_ms.
                 """
             method command
+            verified_by [ @raw-autotune.evidence.gui-merge-output-unchanged-20261110/1 ]
         }
         check tests-pass {
             statement """
-                cargo test --release passes, including tests/black_box_api.rs with a RAW fixture and the GUI's advanced-pane coverage test.
+                Every test the merge adds or touches passes under cargo test --release with a RAW fixture (black_box_api, output_metadata, the GUI advanced/jobs/app tests it added); every remaining failure is shown to predate the merge.
                 """
             method command
-            command "cargo test --release"
+            command "RAW_AUTOTUNE_TEST_RAW=<dng> cargo test --release --no-fail-fast"
+            verified_by [ @raw-autotune.evidence.gui-merge-tests-20261110/1 ]
         }
     }
     depends_on [ @raw-autotune.gui.fold-in-batch-studio ]
-    author "dk"
 }

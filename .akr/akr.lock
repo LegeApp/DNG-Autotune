@@ -5,7 +5,7 @@ build {
     tool "akr 0.6.5"
     grammar "0.1"
     vocabulary "0.2"
-    source_graph "sha256:0650acce9210ed5fd64bbc73132b71760e5c0a3528b00823748a74ff84f0e42e"
+    source_graph "sha256:2182f412b28e2916e90bc6c42f58137dfddff7df054467e64432cdd1a5e3dc2b"
 }
 
 source ".akr/project.akr" {
@@ -24,12 +24,12 @@ source ".akr/records/raw-autotune/decisions.akr" {
 }
 
 source ".akr/records/raw-autotune/evidence.akr" {
-    hash "sha256:dfa7a0283db46551b74c054510e7722d18a75b5bfc22a7645f6b7225efe47b44"
-    records 210
+    hash "sha256:29e495cf306960676e60d083c75a83f88039192163db99d929d15fb7145fd500"
+    records 215
 }
 
 source ".akr/records/raw-autotune/milestones.akr" {
-    hash "sha256:674f2b6803e3072f883039373086377735c7ba711af58f5e14c218a7a688f727"
+    hash "sha256:fd4df78e34a7383727aa60bed6d9fea3b851dc02c7b932a906f32349eb68f887"
     records 1
 }
 
@@ -1223,6 +1223,31 @@ seal @raw-autotune.evidence.gate-corpus-unmoved-20260905/1 {
     hash "sha256:3e08eb6d55db83f78369596b49227d9915bbb8d31c0fdc5264e418a1959bc3a9"
 }
 
+seal @raw-autotune.evidence.gui-merge-clippy-20261110/1 {
+    state verified
+    hash "sha256:9888f4c1ceb79d107a5d17a156ff052fae567ade5f5a4780b156511a874fe15a"
+}
+
+seal @raw-autotune.evidence.gui-merge-gui-runs-20261110/1 {
+    state verified
+    hash "sha256:4a30bc5690e74eceb3214708a7b76f48b25c15ecaefa14c7cfe33283636dd4d5"
+}
+
+seal @raw-autotune.evidence.gui-merge-history-20261110/1 {
+    state verified
+    hash "sha256:30167864dfd875e9624a7a5a8bf5d8ddc6d1ddd1873a0d03a813a3f25cd17d13"
+}
+
+seal @raw-autotune.evidence.gui-merge-output-unchanged-20261110/1 {
+    state verified
+    hash "sha256:7f8965d7813ecffdd4adab6abfad6b166a6044d5eca9835f167e6ecbc3c876bd"
+}
+
+seal @raw-autotune.evidence.gui-merge-tests-20261110/1 {
+    state verified
+    hash "sha256:7fe2bd81da9edf6b3736546e589362259b75f1fc15fe7c0eee7a0e4666ea8003"
+}
+
 seal @raw-autotune.evidence.harmonic-abstention-full-suite-20260809/1 {
     state verified
     hash "sha256:48bd0c8df1256e174877ceb1958bc5d395afa3549bf59b4264bd55128d9c64be"
@@ -2021,6 +2046,11 @@ seal @raw-autotune.evidence.warm-light-blackouts-validation-20261006/1 {
 seal @raw-autotune.evidence.yunet-lege-gpu-cpu-probe/1 {
     state verified
     hash "sha256:d879d4c46e0381a109c9c5019be51e5d170295c7df6ee1bb632621bd72028a9e"
+}
+
+seal @raw-autotune.gui.merge/1 {
+    state completed
+    hash "sha256:9956f083f4c92666f791b0a527bb8215f6f96ab37e1f6fe04c853dbeac65f784"
 }
 
 seal @raw-autotune.observation.bundled-huesatmap-is-unpaired-uninterpolated-and-unchecked/1 {

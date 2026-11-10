@@ -678,6 +678,70 @@ record raw-autotune.evidence.gate-corpus-unmoved-20260905/1 : evidence {
         """
 }
 
+record raw-autotune.evidence.gui-merge-clippy-20261110/1 : evidence {
+    title "No warnings on any target under Rust 1.97.1."
+    state verified
+    result pass
+    method command
+    observed_at git:3a6b41dedcb1181a4054fc9dccc8f43b43019d30
+    command "cargo clippy --release --all-targets"
+    summary """
+        No warnings on any target under Rust 1.97.1.
+        """
+    author "dk"
+}
+
+record raw-autotune.evidence.gui-merge-gui-runs-20261110/1 : evidence {
+    title "target/release/raw-autotune-gui.exe launched and stayed up with window title 'raw-autotune'; jobs::tests::a_raw_in_a_gui_batch_matches_the_library_render_for_the_same_flags ran a GUI batch (RAW + PNG) with --local-tone 0.5 --jxl-bit-depth 8 and wrote a .jxl byte-identical to process_file's. Interactive clicking was not exercised."
+    state verified
+    result pass
+    method manual
+    observed_at git:3a6b41dedcb1181a4054fc9dccc8f43b43019d30
+    summary """
+        target/release/raw-autotune-gui.exe launched and stayed up with window title 'raw-autotune'; jobs::tests::a_raw_in_a_gui_batch_matches_the_library_render_for_the_same_flags ran a GUI batch (RAW + PNG) with --local-tone 0.5 --jxl-bit-depth 8 and wrote a .jxl byte-identical to process_file's. Interactive clicking was not exercised.
+        """
+    author "dk"
+}
+
+record raw-autotune.evidence.gui-merge-history-20261110/1 : evidence {
+    title "Lists a03449f (relocation) and b890a63 (Initial commit: JXL Batch Studio)."
+    state verified
+    result pass
+    method command
+    observed_at git:3a6b41dedcb1181a4054fc9dccc8f43b43019d30
+    command "git log --follow --oneline src/bin/raw-autotune-gui/app.rs"
+    summary """
+        Lists a03449f (relocation) and b890a63 (Initial commit: JXL Batch Studio).
+        """
+    author "dk"
+}
+
+record raw-autotune.evidence.gui-merge-output-unchanged-20261110/1 : evidence {
+    title "On the three skia test DNGs (no raw/ corpus on this machine), all 9 JPEG/TIFF/PNG outputs are byte-identical to the pre-change build when the version string is held equal (at 0.2.0 only EXIF Software differs; pixels identical); dry-run summaries equal field for field; two --jobs 8 runs give identical images (sidecars differ only in their own output path)."
+    state verified
+    result pass
+    method command
+    observed_at git:3a6b41dedcb1181a4054fc9dccc8f43b43019d30
+    command "raw-autotune corpus --output <dir>/<fmt> --format {jpeg,tiff,png} --jobs 2 (pre-change build of 89c07d2-era source vs this code built with version 0.1.19); cmp each output; --dry-run --summary diffed ignoring elapsed_ms; two --jobs 8 runs diffed"
+    summary """
+        On the three skia test DNGs (no raw/ corpus on this machine), all 9 JPEG/TIFF/PNG outputs are byte-identical to the pre-change build when the version string is held equal (at 0.2.0 only EXIF Software differs; pixels identical); dry-run summaries equal field for field; two --jobs 8 runs give identical images (sidecars differ only in their own output path).
+        """
+    author "dk"
+}
+
+record raw-autotune.evidence.gui-merge-tests-20261110/1 : evidence {
+    title "Every test added or touched by the merge passes: black_box_api 7/7 (process_file to all four formats, lossless JXL decodes to exactly the TIFF samples, run_jobs events/summary/cancellation, serde round-trip, validation messages), output_metadata 5/5 now including JXL, GUI advanced 5/5 (every CLI argument covered), GUI batch RAW byte-identical to process_file, RAW-only listings, advanced-pane render. Nine failures pre-exist the merge and are left alone: synthetic harmonic_bench and profile_lens x2 fail identically at 89c07d2; GUI places x5 (Linux mount tables) and the batch-report byte format test are unchanged studio code."
+    state verified
+    result pass
+    method command
+    observed_at git:3a6b41dedcb1181a4054fc9dccc8f43b43019d30
+    command "RAW_AUTOTUNE_TEST_RAW=sample_1mp.dng cargo test --release --no-fail-fast"
+    summary """
+        Every test added or touched by the merge passes: black_box_api 7/7 (process_file to all four formats, lossless JXL decodes to exactly the TIFF samples, run_jobs events/summary/cancellation, serde round-trip, validation messages), output_metadata 5/5 now including JXL, GUI advanced 5/5 (every CLI argument covered), GUI batch RAW byte-identical to process_file, RAW-only listings, advanced-pane render. Nine failures pre-exist the merge and are left alone: synthetic harmonic_bench and profile_lens x2 fail identically at 89c07d2; GUI places x5 (Linux mount tables) and the batch-report byte format test are unchanged studio code.
+        """
+    author "dk"
+}
+
 record raw-autotune.evidence.harmonic-abstention-full-suite-20260809/1 : evidence {
     title "All 312 tests passed: 302 library tests and 10 integration tests, including the 129-second real decoder probe. Formatting, diff whitespace checks, and clippy with all targets and features under -D warnings also passed."
     state verified
