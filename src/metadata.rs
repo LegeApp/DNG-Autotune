@@ -57,7 +57,7 @@
 //! signature-sorted order. Same input, same bytes, on any thread count.
 
 use crate::tone::Rgb16Image;
-use crate::types::{JpegSettings, JpegSubsampling};
+use crate::types::{JpegSettings, JpegSubsampling, JxlFallback, JxlSettings, JxlSpeed};
 use anyhow::{Context, Result};
 use jpeg_encoder::{ColorType as JpegColorType, Encoder as JpegEncoder, SamplingFactor};
 use rawler::RawLoader;
@@ -579,6 +579,87 @@ pub fn write_png(path: &Path, image: &Rgb16Image, metadata: Option<&SourceMetada
         .with_context(|| format!("failed to encode PNG {}", path.display()))
 }
 
+/// Encode a rendered image as a JPEG XL file in memory.
+///
+/// `exif` is the bare TIFF blob ([`SourceMetadata::exif_payload`], or
+/// [`crate::api::RenderedRgb16Image::exif`]); it travels in a Part 2 `Exif` box.
+/// The colour space is signalled as sRGB in the image header, which is what
+/// every render of this crate is, so no ICC profile is needed.
+///
+/// At 8 bits the 16-to-8 reduction is the same rounding the JPEG writer uses.
+pub fn encode_jxl(
+    width: u32,
+    height: u32,
+    rgb16: &[u16],
+    settings: &JxlSettings,
+    exif: Option<Vec<u8>>,
+) -> Result<Vec<u8>> {
+    anyhow::ensure!(
+        rgb16.len() == width as usize * height as usize * 3,
+        "JPEG XL input holds {} samples, expected {width}x{height}x3",
+        rgb16.len()
+    );
+    let mut encoder = jpxl::Encoder::new()
+        .with_container(true)
+        .with_colour_space(jpxl::ColourSpace::Srgb)
+        .with_lossless_effort(settings.lossless_effort)
+        .map_err(|error| anyhow::anyhow!("invalid JPEG XL lossless effort: {error}"))?;
+    if !settings.is_lossless() {
+        encoder = encoder
+            .with_effort(match settings.speed {
+                JxlSpeed::Fast => jpxl::Effort::Fast,
+                JxlSpeed::Balanced => jpxl::Effort::Balanced,
+            })
+            .with_quality_fallback(match settings.fallback {
+                JxlFallback::BestEffort => jpxl::QualityFallback::BestEffort,
+                JxlFallback::Lossless => jpxl::QualityFallback::Lossless,
+                JxlFallback::Refuse => jpxl::QualityFallback::Refuse,
+            })
+            .with_quality(f64::from(settings.quality))
+            .map_err(|error| anyhow::anyhow!("invalid JPEG XL quality: {error}"))?;
+    }
+    if let Some(exif) = exif {
+        encoder = encoder
+            .with_exif(exif)
+            .map_err(|error| anyhow::anyhow!("JPEG XL encoder rejected EXIF metadata: {error}"))?;
+    }
+    let encoded = match settings.bit_depth {
+        8 => {
+            let rgb8: Vec<u8> = rgb16
+                .iter()
+                .map(|&value| ((value as u32 + 128) / 257) as u8)
+                .collect();
+            encoder.encode_rgb8(width, height, &rgb8)
+        }
+        16 => encoder.encode_rgb16(width, height, 16, rgb16),
+        other => anyhow::bail!("JPEG XL bit depth must be 8 or 16, not {other}"),
+    };
+    encoded.map_err(|error| anyhow::anyhow!("JPEG XL encode failed: {error}"))
+}
+
+/// Write a JPEG XL file with EXIF in an `Exif` box. See [`encode_jxl`].
+pub fn write_jxl(
+    path: &Path,
+    image: &Rgb16Image,
+    settings: &JxlSettings,
+    metadata: Option<&SourceMetadata>,
+) -> Result<()> {
+    let exif = match metadata {
+        Some(metadata) => Some(metadata.exif_payload(image.width(), image.height())?),
+        None => None,
+    };
+    let bytes = encode_jxl(
+        image.width(),
+        image.height(),
+        image.as_raw(),
+        settings,
+        exif,
+    )
+    .with_context(|| format!("failed to encode JPEG XL {}", path.display()))?;
+    std::fs::write(path, bytes)
+        .with_context(|| format!("failed to write JPEG XL {}", path.display()))
+}
+
 /// Write a 16-bit uncompressed RGB TIFF with EXIF, GPS and the sRGB ICC profile.
 ///
 /// `image`'s TIFF encoder can embed an ICC profile but has no way to write an
@@ -735,7 +816,7 @@ fn invert(matrix: &Matrix3) -> Matrix3 {
         let columns: Vec<usize> = (0..3).filter(|value| *value != column).collect();
         let minor = m[rows[0]][columns[0]] * m[rows[1]][columns[1]]
             - m[rows[0]][columns[1]] * m[rows[1]][columns[0]];
-        if (row + column) % 2 == 0 {
+        if (row + column).is_multiple_of(2) {
             minor
         } else {
             -minor
@@ -1062,7 +1143,7 @@ fn build_icc_profile(primaries: [[f64; 2]; 3], white: [f64; 2], description: &st
     let mut offsets = [0_u32; 7];
     let mut body = Vec::new();
     let push = |body: &mut Vec<u8>, data: &[u8]| -> u32 {
-        while body.len() % 4 != 0 {
+        while !body.len().is_multiple_of(4) {
             body.push(0);
         }
         let offset = (header_size + body.len()) as u32;

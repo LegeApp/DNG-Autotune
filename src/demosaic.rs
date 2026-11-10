@@ -24,7 +24,7 @@ const AMAZE_MAX_ALIAS_SCORE: f32 = 0.005;
 const RCD_MAX_ALIAS_SCORE: f32 = 0.02;
 const RCD_MAX_SNR10_EV: f32 = -4.5;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DemosaicMethod {
     /// Select from the mosaic's measured noise and alias risk.

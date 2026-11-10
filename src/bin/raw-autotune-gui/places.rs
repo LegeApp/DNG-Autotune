@@ -176,6 +176,7 @@ fn disk_labels() -> HashMap<String, String> {
 }
 
 /// `by-label` names escape spaces and similar characters in octal.
+#[cfg_attr(windows, allow(dead_code))] // read only from Linux mount tables
 fn unescape_label(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut chars = value.chars();

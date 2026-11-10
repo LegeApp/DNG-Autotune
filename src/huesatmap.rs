@@ -465,7 +465,7 @@ fn read_ascii(tiff: &GenericTiffReader, tag: u16) -> Option<String> {
 
 fn read_table(tiff: &GenericTiffReader, tag: u16, cells: usize) -> Result<Vec<[f32; 3]>> {
     let entry = find_entry(tiff, tag).ok_or_else(|| anyhow::anyhow!("DCP is missing tag {tag}"))?;
-    let count = entry.value.count() as usize;
+    let count = entry.value.count();
     ensure!(
         count == cells * 3,
         "HueSatMap tag {tag} has {count} floats, expected {}",

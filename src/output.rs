@@ -1,7 +1,7 @@
 use crate::metadata::SourceMetadata;
 use crate::noiseprofile::NoiseProfile;
 use crate::tone::Rgb16Image;
-use crate::types::{BatchSummary, JpegSettings, OutputFormat, Sidecar};
+use crate::types::{BatchSummary, JpegSettings, JxlSettings, OutputFormat, Sidecar};
 use anyhow::{Context, Result};
 use image::{DynamicImage, ImageFormat};
 use std::fs::{self, File};
@@ -43,6 +43,19 @@ pub fn save_image_with_metadata(
     jpeg: &JpegSettings,
     metadata: Option<&SourceMetadata>,
 ) -> Result<()> {
+    save_image_with_settings(path, image, format, jpeg, &JxlSettings::default(), metadata)
+}
+
+/// [`save_image_with_metadata`] with the JPEG XL settings too. The one writer
+/// every format goes through.
+pub fn save_image_with_settings(
+    path: &Path,
+    image: Rgb16Image,
+    format: OutputFormat,
+    jpeg: &JpegSettings,
+    jxl: &JxlSettings,
+    metadata: Option<&SourceMetadata>,
+) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create output directory {}", parent.display()))?;
@@ -73,6 +86,7 @@ pub fn save_image_with_metadata(
                 .collect();
             crate::metadata::write_jpeg(path, &rgb8, width, height, jpeg, metadata)?;
         }
+        (OutputFormat::Jxl, metadata) => crate::metadata::write_jxl(path, &image, jxl, metadata)?,
     }
 
     Ok(())

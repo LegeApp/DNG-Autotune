@@ -1,9 +1,10 @@
 [package]
 name = "raw-autotune"
-version = "0.1.19"
+version = "0.2.0"
 edition = "2024"
-rust-version = "1.89"
-description = "A small batch RAW developer with deterministic automatic exposure and tone mapping"
+# still265 (the GUI's HEIC/BPG decoder) declares rust-version 1.97.
+rust-version = "1.97"
+description = "Deterministic automatic RAW developer: library, CLI and GUI, with JPEG, TIFF, PNG and JPEG XL output"
 license = "AGPL-3.0-or-later"
 repository = ""
 publish = false
@@ -14,7 +15,8 @@ clap = { version = "4.5", features = ["derive"] }
 lege-gpu = { path = "../Lege-ecosystem/lege-gpu" }
 sha2 = "0.10"
 faer = { version = "0.24.4", default-features = false, features = ["std", "sparse-linalg"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff"] }
+# bmp/gif/qoi/webp are for the GUI's non-RAW sources.
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "qoi", "tiff", "webp"] }
 jpeg-encoder = "0.7"
 lensfun = "=0.7.0"
 linear-srgb = "0.6"
@@ -23,6 +25,39 @@ rayon = "1.10"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 walkdir = "2.5"
+# JPEG XL encoder (jpegXL-rs/JPXL facade, MIT): `--format jxl`. Lossless
+# Modular at quality 100, otherwise lossy VarDCT to a SSIMULACRA2 floor.
+jpxl = { path = "../jpegXL-rs/JPXL/crates/jpxl" }
+
+# --- GUI (src/bin/raw-autotune-gui) -------------------------------------------
+# Immediate-mode GUI: winit event loop + softbuffer present (liminalkit-windowing),
+# per-frame input/scale/clipboard (liminalkit-shell), widgets (liminalkit-ui),
+# software rasterizer + thumbnail blits (liminalkit-raster),
+# text shaping/rasterization (liminalkit-text). All MIT OR Apache-2.0.
+liminalkit-shell = { path = "../liminalkit/crates/liminalkit-shell" }
+liminalkit-windowing = { path = "../liminalkit/crates/liminalkit-windowing" }
+liminalkit-ui = { path = "../liminalkit/crates/liminalkit-ui" }
+liminalkit-raster = { path = "../liminalkit/crates/liminalkit-raster" }
+liminalkit-text = { path = "../liminalkit/crates/liminalkit-text" }
+# Pure-Rust BPG + HEIC/HEIF decoder from bpg-rs, for non-RAW sources in the
+# GUI. GPL-2.0-or-later; see README.md for the effective licence.
+still265 = { path = "../bpg-rs/crates/still265", features = ["rayon"] }
+# Thumbnail-only JPEG decoding with DCT-domain downscaling.
+jpeg-decoder = { version = "0.3", default-features = false }
+# ICC colour conversion to sRGB for non-RAW sources.
+moxcms = "0.8"
+# Fast scan for embedded JPEG previews inside RAW files (thumbnails).
+memchr = "2"
+# Folder pickers (source + output).
+rfd = "=0.17.2"
+# Drive enumeration for the places sidebar.
+sysinfo = { version = "0.37", default-features = false, features = ["disk"] }
+# UserDirs (places, default output folder) + ProjectDirs (bookmarks file).
+directories = "6.0"
+
+[dev-dependencies]
+# Decode round-trip check: proves `--format jxl` output is conformant.
+jxl-oxide = { version = "=0.12.6", default-features = false }
 
 [features]
 default = ["semantic"]
@@ -30,8 +65,27 @@ default = ["semantic"]
 # unconditional dependencies; `--semantic` is the runtime opt-in.
 semantic = []
 
+[[bin]]
+name = "raw-autotune"
+path = "src/main.rs"
+
+[[bin]]
+name = "raw-autotune-gui"
+path = "src/bin/raw-autotune-gui/main.rs"
+
 [[example]]
 name = "probe-scene-model"
+
+# Decoders the GUI runs per thumbnail/preview are unusably slow unoptimised;
+# keep them optimised even in `cargo run` dev builds.
+[profile.dev.package.still265]
+opt-level = 3
+
+[profile.dev.package.jpeg-decoder]
+opt-level = 3
+
+[profile.dev.package.moxcms]
+opt-level = 3
 
 [profile.release]
 opt-level = 3

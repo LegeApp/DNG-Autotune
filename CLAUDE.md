@@ -4,17 +4,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A batch RAW developer in Rust: fully automatic RAW→JPEG/TIFF/PNG rendering for
-archiving, replacing the camera's internal JPEG engine — not an interactive
-editor. Target sources: Sony A7C ARW, Samsung S24+ Expert RAW / Pro mode DNG,
+A batch RAW developer in Rust: fully automatic RAW→JPEG/TIFF/PNG/JPEG XL
+rendering for archiving, replacing the camera's internal JPEG engine — not an
+interactive editor. One package, three front ends: the library (black-box API
+re-exported at the crate root, `src/lib.rs`), the `raw-autotune` CLI
+(`src/main.rs`, a thin layer over `src/batch.rs`) and `raw-autotune-gui`
+(`src/bin/raw-autotune-gui/`, formerly JXL Batch Studio; its Advanced pane is
+generated from `cli::Cli`, so a new flag needs no GUI work — but its test fails
+until the flag is either in the pane or listed in `advanced::MAIN_CONTROLS`).
+Target sources: Sony A7C ARW, Samsung S24+ Expert RAW / Pro mode DNG,
 ProShot DNG. `docs/PLAN.md` is the current development plan; `docs/STATUS.md`
 records what actually works per source and the standing verification steps.
 
 ## Commands
 
 ```bash
-cargo build --release          # Rawler 0.7.2 requires Rust 1.89 (pinned in rust-toolchain.toml)
-cargo test --release           # full suite (~83 tests)
+cargo build --release          # Rust 1.97 (still265), pinned in rust-toolchain.toml
+cargo run --release --bin raw-autotune-gui
+cargo test --release           # full suite; RAW-backed cases skip without raw/
+                               # (or set RAW_AUTOTUNE_TEST_RAW=<a .dng/.arw>)
 cargo test --release <name>    # single test by substring
 cargo clippy --lib --bins --release
 ```

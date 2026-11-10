@@ -19,6 +19,12 @@
 //! tiles deselect individual files within a checked folder. A batch
 //! snapshots the selection and reports by path, so browsing (and checking
 //! more folders for the next batch) carries on while it runs.
+//!
+//! "RAW files only" narrows every listing (browser, folder walks, batch) to
+//! the files the developer can decode; "Include subfolders" makes opening a
+//! folder select its whole tree. "Advanced options" swaps the browser for
+//! every command-line option ([`crate::advanced`]); RAW files in a batch and
+//! RAW previews in the viewer develop with them.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Bound;
@@ -36,6 +42,9 @@ use liminalkit_ui::layout::{columns_per_row, grid_content_height, grid_item, gri
 use liminalkit_ui::{CHECKBOX_SIZE, ScrollState, Theme, Tooltip, TooltipStyle, Ui};
 use liminalkit_windowing::{CursorShape, PixelApp, Waker};
 
+use raw_autotune::{OutputFormat, RenderOptions};
+
+use crate::advanced::{self, Advanced, Kind, Value};
 use crate::fonts::{FACE, font_set};
 use crate::jobs::{
     BatchItem, EncodeConfig, FileStamp, ThumbPool, TreeScan, WorkerEvent, WorkerRequest,
@@ -85,12 +94,6 @@ const DRIVE_REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 const THUMB_CACHE_BYTES: usize = 320 * 1024 * 1024;
 
 // --- model -------------------------------------------------------------------
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OutputFormat {
-    JpegXl,
-    Jpeg,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum FileStatus {
@@ -311,6 +314,17 @@ impl Selection {
     fn clear(&mut self) {
         self.implicit = None;
         self.by_folder.clear();
+    }
+
+    /// Keep only the selected photos `keep` accepts. Subtree totals were
+    /// counted under the old rule, so they are forgotten: folders read as
+    /// partly selected until walked again.
+    fn retain(&mut self, keep: impl Fn(&Path) -> bool) {
+        for files in self.by_folder.values_mut() {
+            files.retain(|path| keep(path));
+        }
+        self.by_folder.retain(|_, files| !files.is_empty());
+        self.tree_totals.clear();
     }
 
     /// Opening `dir` selects its photos when nothing was picked explicitly:
@@ -626,6 +640,9 @@ pub struct StudioApp {
     /// The autotune setting the shown image was developed with, so toggling
     /// autotune re-develops instead of showing a stale image.
     viewer_autotune: bool,
+    /// The advanced arguments the shown RAW was developed with, for the same
+    /// reason.
+    viewer_args: Vec<String>,
     viewer_zoom: f32,
     /// Pan offset in physical pixels from the centred position.
     viewer_pan: (i32, i32),
@@ -645,6 +662,12 @@ pub struct StudioApp {
     autotune: bool,
     format: OutputFormat,
     quality: f32,
+    /// List, walk and batch RAW files only.
+    raw_only: bool,
+    /// Opening a folder selects its whole tree, not just its own photos.
+    include_subfolders: bool,
+    /// Every command-line option, for RAW development.
+    advanced: Advanced,
     /// "Strip metadata": drop EXIF/XMP from the outputs.
     strip_metadata: bool,
     /// A batch drawing from several folders mirrors their structure under
@@ -719,6 +742,7 @@ impl StudioApp {
             viewer_loading: false,
             viewer_error: None,
             viewer_autotune: true,
+            viewer_args: Vec::new(),
             viewer_zoom: VIEWER_ZOOM_MIN,
             viewer_pan: (0, 0),
             viewer_pan_from: None,
@@ -734,8 +758,13 @@ impl StudioApp {
             divider_drag: None,
             divider_geom: None,
             autotune: true,
-            format: OutputFormat::JpegXl,
-            quality: 60.0,
+            format: OutputFormat::Jxl,
+            // The CLI's JPEG XL default: visually transparent at normal
+            // viewing, which is what a RAW archive wants.
+            quality: f32::from(raw_autotune::JxlSettings::archive().quality),
+            raw_only: false,
+            include_subfolders: false,
+            advanced: Advanced::new(),
             strip_metadata: false,
             mirror_folders: true,
             output_dir: default_output_dir(),
@@ -785,13 +814,20 @@ impl StudioApp {
     }
 
     fn open_folder(&mut self, dir: PathBuf) {
-        let listing = list_folder(&dir);
+        let listing = list_folder(&dir, self.raw_only);
         // RAW+JPEG pairs: the JPEG is shown but never encoded, so it starts
         // deselected with its pairing visible on the tile.
         let selectable = listing.selectable();
+        let has_subfolders = !listing.subfolders.is_empty();
         self.selection
-            .note_listing(&dir, selectable.len(), !listing.subfolders.is_empty());
-        self.selection.adopt_implicitly(&dir, selectable);
+            .note_listing(&dir, selectable.len(), has_subfolders);
+        let adopted = self.selection.adopt_implicitly(&dir, selectable);
+        // "Include subfolders": an opened folder that took the selection
+        // takes its whole tree, through the same walk its sidebar checkbox
+        // runs.
+        if adopted && has_subfolders && self.include_subfolders {
+            self.scan_tree(&dir);
+        }
         let cache = &mut self.thumb_cache;
         self.files = listing
             .photos
@@ -827,7 +863,7 @@ impl StudioApp {
         self.grid_scroll = ScrollState::new();
         self.folder_epoch += 1;
         self.prioritized = None;
-        self.pending_title = Some(format!("JXL Batch Studio — {}", dir.display()));
+        self.pending_title = Some(format!("raw-autotune — {}", dir.display()));
         // Queue thumbnails for every tile the cache could not fill, dropping
         // any still queued for the previous folder. The first frame moves
         // the visible tiles to the front of the queue.
@@ -856,17 +892,67 @@ impl StudioApp {
             self.selection.clear_tree(dir);
             return;
         }
+        self.scan_tree(dir);
+    }
+
+    /// Walk `dir`'s tree on a background thread; the result selects it.
+    fn scan_tree(&mut self, dir: &Path) {
+        if self.tree_scans.contains_key(dir) {
+            return;
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         match spawn_tree_scan(
             dir.to_path_buf(),
             self.event_tx.clone(),
             Arc::clone(&cancel),
+            self.raw_only,
         ) {
             Ok(()) => {
                 self.tree_scans.insert(dir.to_path_buf(), cancel);
             }
             Err(message) => self.notice = Some(message),
         }
+    }
+
+    /// "RAW files only" changed: drop non-RAW picks when it came on, cancel
+    /// walks counted under the old rule, and re-list the open folder.
+    fn raw_only_changed(&mut self) {
+        for cancel in self.tree_scans.values() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        self.tree_scans.clear();
+        if self.raw_only {
+            self.selection.retain(crate::jobs::is_raw);
+        }
+        if let Some(dir) = self.source_dir.clone() {
+            self.open_folder(dir);
+        }
+    }
+
+    /// "Include subfolders" came on: the open folder takes its whole tree,
+    /// as if it had just been opened.
+    fn include_subfolders_changed(&mut self) {
+        if self.include_subfolders
+            && let Some(dir) = self.source_dir.clone()
+        {
+            self.scan_tree(&dir);
+        }
+    }
+
+    /// The RAW develop settings for a batch or the viewer: the advanced
+    /// options with the main controls applied on top.
+    fn raw_options(&mut self) -> Result<raw_autotune::RunOptions, String> {
+        let mut options = (*self.advanced.resolve()?).clone();
+        options.format = self.format;
+        let quality = self.quality.clamp(1.0, 100.0).round() as u8;
+        options.jxl.quality = quality;
+        options.jpeg.quality = quality;
+        options.write_metadata = !self.strip_metadata;
+        options.output_dir = self.output_dir.clone();
+        // Output names are claimed before the develop (suffixed when taken),
+        // so the library writes into its claim rather than skipping it.
+        options.overwrite = true;
+        Ok(options)
     }
 
     /// Move the thumbnails of the tiles on screen (plus a row either side)
@@ -910,24 +996,36 @@ impl StudioApp {
         self.viewer_zoom = VIEWER_ZOOM_MIN;
         self.viewer_pan = (0, 0);
         self.viewer_pan_from = None;
+        let path = entry.path.clone();
+        let args = self.advanced.args();
         // Reopening the image already shown is a no-op, not a re-develop —
-        // unless autotune changed since it was developed.
+        // unless autotune or the advanced options changed since it was
+        // developed.
         if self.viewer_index == Some(index)
             && self.viewer_image.is_some()
             && self.viewer_autotune == self.autotune
+            && self.viewer_args == args
         {
             return;
         }
+        // RAW previews develop with the advanced options; when those do not
+        // validate, with the automatic profile (the pane shows the error).
+        let render = self
+            .raw_options()
+            .ok()
+            .map(|options| Arc::new(RenderOptions::from_run_options(&options)));
         self.viewer_index = Some(index);
         self.viewer_image = None;
         self.viewer_dims = None;
         self.viewer_error = None;
         self.viewer_loading = true;
         self.viewer_autotune = self.autotune;
+        self.viewer_args = args;
         let _ = self.request_tx.send(WorkerRequest::Preview {
             index,
-            path: entry.path.clone(),
+            path,
             autotune: self.autotune,
+            render,
         });
     }
 
@@ -958,7 +1056,7 @@ impl StudioApp {
         let sender = self.dialog_tx.clone();
         let waker = self.waker.clone();
         std::thread::Builder::new()
-            .name("jxl-studio-dialog".to_owned())
+            .name("raw-autotune-dialog".to_owned())
             .spawn(move || {
                 let mut dialog = rfd::FileDialog::new().set_title(title);
                 if let Some(dir) = start {
@@ -1033,11 +1131,24 @@ impl StudioApp {
             self.batch.elapsed = Some(Duration::ZERO);
             return;
         }
+        let raw = match self.raw_options() {
+            Ok(options) => Arc::new(options),
+            Err(message) => {
+                self.batch.running = false;
+                self.batch.elapsed = Some(Duration::ZERO);
+                self.batch.status.clear();
+                self.batch
+                    .errors
+                    .push((PathBuf::from("Advanced options"), message));
+                return;
+            }
+        };
         let config = EncodeConfig {
-            jpeg_xl: self.format == OutputFormat::JpegXl,
+            format: self.format,
             quality: self.quality,
             autotune: self.autotune,
             strip_metadata: self.strip_metadata,
+            raw,
         };
         let cancel = Arc::new(AtomicBool::new(false));
         match spawn_batch(
@@ -1283,7 +1394,7 @@ impl PixelApp for StudioApp {
         // one so frames happen when there is something new to draw.
         if let (Some(rx), Some(tx)) = (self.worker_rx.take(), self.forward_tx.take()) {
             std::thread::Builder::new()
-                .name("jxl-studio-events".to_owned())
+                .name("raw-autotune-events".to_owned())
                 .spawn(move || {
                     for event in rx {
                         let _ = tx.send(event);
@@ -1371,6 +1482,9 @@ impl PixelApp for StudioApp {
 
     fn render(&mut self, buffer: &mut WindowBuffer, scale: Scale) {
         let mut pending = Vec::new();
+        let raw_only_before = self.raw_only;
+        let include_before = self.include_subfolders;
+        let advanced_error = self.advanced.resolve().err();
         let selected_count = self.selected_count();
         let folder_count = self.selection.folder_count();
         let status = status_line(
@@ -1411,6 +1525,9 @@ impl PixelApp for StudioApp {
                 autotune,
                 format,
                 quality,
+                raw_only,
+                include_subfolders,
+                advanced,
                 strip_metadata,
                 mirror_folders,
                 output_dir,
@@ -1491,19 +1608,30 @@ impl PixelApp for StudioApp {
                     tooltip,
                     &mut pending,
                 );
-                draw_browser(
-                    &mut ui,
-                    browser,
-                    files,
-                    selection,
-                    (selected_count, folder_count),
-                    batch,
-                    cursor,
-                    grid_scroll,
-                    grid_geom,
-                    tooltip,
-                    &mut pending,
-                );
+                if advanced.open {
+                    draw_advanced(
+                        &mut ui,
+                        browser,
+                        advanced,
+                        advanced_error.as_deref(),
+                        tooltip,
+                    );
+                } else {
+                    draw_browser(
+                        &mut ui,
+                        browser,
+                        files,
+                        selection,
+                        (selected_count, folder_count),
+                        batch,
+                        cursor,
+                        grid_scroll,
+                        grid_geom,
+                        tooltip,
+                        &mut pending,
+                    );
+                }
+                let advanced_changed = advanced.changed();
                 draw_settings(
                     &mut ui,
                     settings,
@@ -1511,6 +1639,11 @@ impl PixelApp for StudioApp {
                         autotune,
                         format,
                         quality,
+                        raw_only,
+                        include_subfolders,
+                        advanced_open: &mut advanced.open,
+                        advanced_changed,
+                        advanced_error: advanced_error.as_deref(),
                         strip_metadata,
                         mirror_folders,
                     },
@@ -1552,7 +1685,17 @@ impl PixelApp for StudioApp {
             // Enter opens the viewer, Space toggles, Ctrl+A selects all,
             // Ctrl+Q quits, Esc closes the viewer.
             let columns = grid_geom.columns.max(1) as i32;
+            // With the advanced pane up, its text fields own the keyboard.
+            let browsing = !advanced.open;
             for key in ui.input.take_keys() {
+                if !browsing && !*viewer_open {
+                    if matches!(key, KeyInput::Character('q') | KeyInput::Character('Q'))
+                        && modifiers.accel()
+                    {
+                        *exit = true;
+                    }
+                    continue;
+                }
                 match key {
                     KeyInput::Character('q') | KeyInput::Character('Q') if modifiers.accel() => {
                         *exit = true;
@@ -1601,7 +1744,13 @@ impl PixelApp for StudioApp {
         for action in pending {
             self.apply(action);
         }
-        if !self.viewer_open {
+        if self.raw_only != raw_only_before {
+            self.raw_only_changed();
+        }
+        if self.include_subfolders != include_before {
+            self.include_subfolders_changed();
+        }
+        if !self.viewer_open && !self.advanced.open {
             self.prioritize_visible();
         }
     }
@@ -2609,9 +2758,23 @@ struct SettingsState<'a> {
     autotune: &'a mut bool,
     format: &'a mut OutputFormat,
     quality: &'a mut f32,
+    raw_only: &'a mut bool,
+    include_subfolders: &'a mut bool,
+    advanced_open: &'a mut bool,
+    /// How many advanced options differ from the CLI default.
+    advanced_changed: usize,
+    advanced_error: Option<&'a str>,
     strip_metadata: &'a mut bool,
     mirror_folders: &'a mut bool,
 }
+
+/// The output formats, in the order the settings pane lists them.
+const FORMATS: [(OutputFormat, &str); 4] = [
+    (OutputFormat::Jxl, "JPEG-XL (.jxl)"),
+    (OutputFormat::Jpeg, "JPEG (.jpg)"),
+    (OutputFormat::Tiff, "TIFF 16-bit (.tif)"),
+    (OutputFormat::Png, "PNG 16-bit (.png)"),
+];
 
 #[allow(clippy::too_many_arguments)]
 fn draw_settings(
@@ -2630,6 +2793,11 @@ fn draw_settings(
         autotune,
         format,
         quality,
+        raw_only,
+        include_subfolders,
+        advanced_open,
+        advanced_changed,
+        advanced_error,
         strip_metadata,
         mirror_folders,
     } = settings;
@@ -2645,22 +2813,36 @@ fn draw_settings(
         rect
     };
 
-    ui.heading(row(&mut y, ui.px(30)), "Encode settings");
-    let autotune_row = row(&mut y, ui.px(28));
-    ui.checkbox(autotune_row, autotune, "Autotune RAW + auto-levels");
-    // The checkbox label starts past the box; measure against that remainder.
-    let autotune_label = Rect::new(
-        autotune_row.x + ui.px(24),
-        autotune_row.y,
-        (autotune_row.w - ui.px(24)).max(0),
-        autotune_row.h,
-    );
-    tip_if_truncated(
+    ui.heading(row(&mut y, ui.px(30)), "Settings");
+    let raw_only_row = row(&mut y, ui.px(28));
+    ui.checkbox(raw_only_row, raw_only, "RAW files only");
+    tip_if_hovered(
         ui,
         tooltip,
-        autotune_label,
-        "Autotune RAW + auto-levels",
-        theme.body,
+        raw_only_row,
+        "On: folders list, select and encode only camera RAW files (every format \
+         the developer decodes). JPEGs, PNGs, HEICs and the rest are hidden.",
+    );
+    let subfolders_row = row(&mut y, ui.px(28));
+    ui.checkbox(subfolders_row, include_subfolders, "Include subfolders");
+    tip_if_hovered(
+        ui,
+        tooltip,
+        subfolders_row,
+        "On: opening a folder selects every photo in it and in all the folders \
+         below it, as ticking its sidebar checkbox does. Off: only the folder's \
+         own photos.",
+    );
+    let autotune_row = row(&mut y, ui.px(28));
+    ui.checkbox(autotune_row, autotune, "Develop RAW previews");
+    tip_if_hovered(
+        ui,
+        tooltip,
+        autotune_row,
+        "On: the viewer develops a RAW with the current settings, and non-RAW \
+         images are auto-levelled when encoded. Off: the viewer shows the \
+         camera's embedded preview and non-RAW images encode as they are. \
+         RAW files are always developed when encoded.",
     );
     let strip_row = row(&mut y, ui.px(28));
     ui.checkbox(strip_row, strip_metadata, "Strip metadata (EXIF, XMP)");
@@ -2679,46 +2861,70 @@ fn draw_settings(
         theme.text,
         Align::Left,
     );
-    let mut format_index = match format {
-        OutputFormat::JpegXl => 0,
-        OutputFormat::Jpeg => 1,
-    };
+    let mut format_index = FORMATS
+        .iter()
+        .position(|(candidate, _)| candidate == format)
+        .unwrap_or(0);
+    let labels: Vec<&str> = FORMATS.iter().map(|(_, label)| *label).collect();
     if ui.radio_group(
         &mut format_index,
-        row(&mut y, ui.px(60)),
-        &["JPEG-XL (.jxl)", "JPEG (.jpg)"],
+        row(&mut y, ui.px(28 * FORMATS.len() as i32)),
+        &labels,
         false,
     ) {
-        *format = if format_index == 0 {
-            OutputFormat::JpegXl
-        } else {
-            OutputFormat::Jpeg
-        };
+        *format = FORMATS[format_index].0;
+    }
+    match format {
+        OutputFormat::Jxl | OutputFormat::Jpeg => {
+            y += ui.px(4);
+            let label = if *format == OutputFormat::Jxl {
+                format!("SSIMULACRA2 minimum score: {quality:.0}")
+            } else {
+                format!("JPEG quality: {quality:.0}")
+            };
+            ui.label(row(&mut y, ui.px(22)), &label, theme.text, Align::Left);
+            if let Some(value) = slider(ui, row(&mut y, ui.px(28)), *quality, 1.0, 100.0) {
+                *quality = value;
+            }
+            let hint = if *format == OutputFormat::Jxl {
+                "100 = lossless. Speed, bit depth: Advanced."
+            } else {
+                "Subsampling, progressive: Advanced."
+            };
+            ui.label(row(&mut y, ui.px(22)), hint, theme.text_dim, Align::Left);
+        }
+        OutputFormat::Tiff | OutputFormat::Png => {
+            ui.label(
+                row(&mut y, ui.px(22)),
+                "Lossless. RAWs keep all 16 bits.",
+                theme.text_dim,
+                Align::Left,
+            );
+        }
     }
     y += ui.px(4);
-    ui.label(
-        row(&mut y, ui.px(22)),
-        &format!("SSIMULACRA2 minimum score: {quality:.0}"),
-        theme.text,
-        Align::Left,
-    );
-    if let Some(value) = slider(ui, row(&mut y, ui.px(28)), *quality, 1.0, 100.0) {
-        *quality = value;
+    let advanced_row = row(&mut y, ui.px(32));
+    let advanced_label = match (*advanced_open, advanced_changed) {
+        (true, _) => "Back to photos".to_owned(),
+        (false, 0) => "Advanced options…".to_owned(),
+        (false, n) => format!("Advanced options ({n} set)…"),
+    };
+    if ui.button(advanced_row, &advanced_label) {
+        *advanced_open = !*advanced_open;
     }
-    // Two short lines rather than one truncated one: the panel is too narrow
-    // for the whole sentence.
-    ui.label(
-        row(&mut y, ui.px(22)),
-        "JXL: 100 = lossless.",
-        theme.text_dim,
-        Align::Left,
+    tip_if_hovered(
+        ui,
+        tooltip,
+        advanced_row,
+        "Every raw-autotune command-line option: preset, tone, denoise, \
+         highlights, colour, lens, encoder settings and more. RAW files in a \
+         batch, and RAW previews, develop with them.",
     );
-    ui.label(
-        row(&mut y, ui.px(22)),
-        "JPEG uses the score directly.",
-        theme.text_dim,
-        Align::Left,
-    );
+    if let Some(error) = advanced_error {
+        let error_row = row(&mut y, ui.px(22));
+        ui.label(error_row, error, theme.alarm, Align::Left);
+        tip_if_hovered(ui, tooltip, error_row, error);
+    }
     y += ui.px(4);
     ui.label(
         row(&mut y, ui.px(22)),
@@ -2815,6 +3021,187 @@ fn draw_settings(
         );
         let list_area = Rect::new(area.x + pad, y, full_w, (area.bottom() - pad - y).max(0));
         draw_error_list(ui, list_area, &batch.errors, error_scroll, tooltip);
+    }
+}
+
+/// The advanced options pane, in place of the browser: one row per CLI
+/// option, scrolled. Choices are dropdowns, switches checkboxes, values text
+/// fields; each row's tooltip is the option's full `--help` text.
+fn draw_advanced(
+    ui: &mut Ui,
+    area: Rect,
+    advanced: &mut Advanced,
+    error: Option<&str>,
+    tooltip: &mut Tooltip,
+) {
+    let theme = ui.theme;
+    ui.painter.fill_rect(area, theme.background);
+    let pad = ui.px(12);
+    let (header, body) = area.split_top(ui.px(68));
+    let title = Rect::new(
+        header.x + pad,
+        header.y + pad,
+        header.w - pad * 2,
+        ui.px(28),
+    );
+    let (reset, title) = title.split_right(ui.px(150).min(title.w / 2));
+    ui.heading(title, "Advanced options — the raw-autotune command line");
+    if ui.button(reset, "Reset to defaults") {
+        advanced.reset();
+    }
+    let note = Rect::new(
+        header.x + pad,
+        title.bottom() + ui.px(4),
+        header.w - pad * 2,
+        ui.px(22),
+    );
+    match error {
+        Some(error) => {
+            ui.label(note, error, theme.alarm, Align::Left);
+            tip_if_hovered(ui, tooltip, note, error);
+        }
+        None => ui.label(
+            note,
+            "Blank or default values are not passed. Hover a row for its full help.",
+            theme.text_dim,
+            Align::Left,
+        ),
+    }
+
+    let row_h = ui.px(30);
+    let rows = advanced.specs.len() + 2 + advanced::MAIN_CONTROLS.len();
+    let content = rows as i32 * row_h + pad;
+    let (_, dy) = ui.input.take_scroll(body);
+    if dy != 0.0 {
+        advanced
+            .scroll
+            .scroll_by(-dy.round() as i32, body.h, content);
+    }
+    advanced.scroll.clamp_to(body.h, content);
+    let mut list = body;
+    if ScrollState::max_offset(body.h, content) > 0 {
+        list.w -= ui.px(SCROLLBAR_W);
+    }
+    let offset = advanced.scroll.offset();
+    let name_w = ui.px(250).min(list.w / 3);
+    let control_w = ui.px(220).min(list.w / 3);
+    ui.painter.push_clip(list);
+    let mut y = list.y - offset;
+    let Advanced {
+        specs,
+        values,
+        dropdowns,
+        focus,
+        ..
+    } = advanced;
+    let mut hidden_heading = false;
+    for (index, spec) in specs.iter().enumerate() {
+        if spec.hidden && !hidden_heading {
+            hidden_heading = true;
+            let heading = Rect::new(list.x + pad, y, list.w - pad * 2, row_h);
+            if heading.bottom() > list.y && heading.y < list.bottom() {
+                ui.heading(
+                    heading,
+                    "Diagnostic and compatibility options (hidden in --help)",
+                );
+            }
+            y += row_h;
+        }
+        let rect = Rect::new(list.x + pad, y, list.w - pad * 2, row_h);
+        y += row_h;
+        if rect.bottom() <= list.y || rect.y >= list.bottom() {
+            continue;
+        }
+        let name = Rect::new(rect.x, rect.y, name_w, rect.h);
+        let control = Rect::new(
+            name.right() + ui.px(8),
+            rect.y + ui.px(3),
+            control_w,
+            rect.h - ui.px(6),
+        );
+        let help = Rect::new(
+            control.right() + ui.px(12),
+            rect.y,
+            (rect.right() - control.right() - ui.px(12)).max(0),
+            rect.h,
+        );
+        let label = match &spec.kind {
+            Kind::Value(value_name) => format!("{} {value_name}", spec.flag),
+            _ => spec.flag.clone(),
+        };
+        let changed = match (&spec.kind, &values[index]) {
+            (Kind::Flag, Value::Flag(on)) => *on,
+            (Kind::Choice(choices), Value::Choice(i)) => {
+                spec.default.as_deref() != choices.get(*i).map(String::as_str)
+            }
+            (Kind::Value(_), Value::Text(field)) => {
+                let text = field.text().trim();
+                !text.is_empty() && spec.default.as_deref() != Some(text)
+            }
+            _ => false,
+        };
+        let colour = if changed { theme.accent } else { theme.text };
+        ui.label(name, &label, colour, Align::Left);
+        match (&spec.kind, &mut values[index]) {
+            (Kind::Flag, Value::Flag(on)) => {
+                ui.checkbox(control, on, if *on { "on" } else { "off" });
+            }
+            (Kind::Choice(choices), Value::Choice(selected)) => {
+                let options: Vec<&str> = choices.iter().map(String::as_str).collect();
+                ui.dropdown(&mut dropdowns[index], control, &options, *selected);
+            }
+            (Kind::Value(_), Value::Text(field)) => {
+                if ui.input.take_click(control) {
+                    *focus = Some(index);
+                }
+                let placeholder = spec.default.as_deref().unwrap_or("not set");
+                ui.text_field(field, control, placeholder, *focus == Some(index), false);
+            }
+            _ => {}
+        }
+        let short = advanced::short_help(&spec.help);
+        ui.label(help, short, theme.text_dim, Align::Left);
+        let mut full = spec.help.clone();
+        if let Some(default) = &spec.default {
+            full.push_str(&format!("\n\nDefault: {default}"));
+        }
+        tip_if_hovered(
+            ui,
+            tooltip,
+            Rect::new(rect.x, rect.y, name_w, rect.h),
+            &full,
+        );
+        tip_if_hovered(ui, tooltip, help, &full);
+    }
+    // What is not here, and where it went.
+    let heading = Rect::new(list.x + pad, y, list.w - pad * 2, row_h);
+    y += row_h;
+    if heading.bottom() > list.y && heading.y < list.bottom() {
+        ui.heading(heading, "Set elsewhere");
+    }
+    for (id, place) in advanced::MAIN_CONTROLS {
+        let rect = Rect::new(list.x + pad, y, list.w - pad * 2, row_h);
+        y += row_h;
+        if rect.bottom() <= list.y || rect.y >= list.bottom() {
+            continue;
+        }
+        let flag = format!("--{}", id.replace('_', "-"));
+        let line = if *id == "inputs" {
+            format!("INPUT: {place}")
+        } else {
+            format!("{flag}: {place}")
+        };
+        ui.label(rect, &line, theme.text_dim, Align::Left);
+    }
+    ui.painter.pop_clip();
+    draw_scrollbar(ui, body, &mut advanced.scroll, content);
+    // Open dropdown popups draw last, over everything else in the pane.
+    for (index, spec) in advanced.specs.iter().enumerate() {
+        if matches!(spec.kind, Kind::Choice(_))
+            && let Some(pick) = advanced.dropdowns[index].draw(ui, area)
+        {
+            advanced.values[index] = Value::Choice(pick);
+        }
     }
 }
 
@@ -3069,7 +3456,14 @@ fn step_index(current: Option<usize>, len: usize, delta: i32) -> Option<usize> {
 }
 
 fn default_output_dir() -> PathBuf {
-    // Default ~/Desktop per spec; fall back to $HOME, then the cwd.
+    // The desktop, as the OS names it (Windows has no $HOME); then ~/Desktop
+    // from $HOME; then $HOME; then the cwd.
+    if let Some(desktop) = directories::UserDirs::new()
+        .and_then(|dirs| dirs.desktop_dir().map(Path::to_path_buf))
+        .filter(|dir| dir.is_dir())
+    {
+        return desktop;
+    }
     let home = std::env::var("HOME").ok();
     resolve_output_dir(home.as_deref(), |path| path.is_dir())
 }
@@ -3089,9 +3483,22 @@ fn resolve_output_dir(home: Option<&str>, is_dir: impl Fn(&Path) -> bool) -> Pat
     }
 }
 
+/// Where bookmarks live. The GUI was once "JXL Batch Studio"; bookmarks
+/// saved under that name are copied over the first time.
 fn bookmark_file() -> Option<PathBuf> {
-    directories::ProjectDirs::from("", "", "jxl-batch-studio")
-        .map(|dirs| dirs.config_dir().join("bookmarks.txt"))
+    let file = directories::ProjectDirs::from("", "", "raw-autotune")
+        .map(|dirs| dirs.config_dir().join("bookmarks.txt"))?;
+    if !file.exists()
+        && let Some(old) = directories::ProjectDirs::from("", "", "jxl-batch-studio")
+            .map(|dirs| dirs.config_dir().join("bookmarks.txt"))
+            .filter(|old| old.is_file())
+    {
+        if let Some(parent) = file.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::copy(old, &file);
+    }
+    Some(file)
 }
 
 fn file_name(path: &Path) -> &str {
@@ -3562,7 +3969,7 @@ mod tests {
         // The click starts a background walk; its result is fed in here.
         app.apply(Pending::ToggleFolder(two.clone()));
         assert!(app.tree_scans.contains_key(&two));
-        let scan = crate::jobs::scan_tree(&two, &AtomicBool::new(false));
+        let scan = crate::jobs::scan_tree(&two, &AtomicBool::new(false), false);
         app.handle_worker_event(WorkerEvent::TreeScanned(scan));
         assert!(app.tree_scans.is_empty());
         assert_eq!(app.selection.folder_check(&two), FolderCheck::Full);
@@ -3638,6 +4045,48 @@ mod tests {
             .map(|e| file_name(&e.path))
             .collect();
         assert_eq!(selected, vec!["b.png"]);
+    }
+
+    #[test]
+    fn the_advanced_pane_renders_every_option_and_a_bad_value_reports() {
+        let mut app = selection_app();
+        app.advanced.open = true;
+        let mut buffer = WindowBuffer::new(1360, 840);
+        app.render(&mut buffer, Scale::ONE);
+        app.render(&mut buffer, Scale::new(2.0));
+        let background = Theme::default().background;
+        let ink = buffer.pixels.iter().filter(|&&p| p != background).count();
+        assert!(ink > 50_000, "the pane should paint rows, got {ink}");
+
+        // Scroll to the end and render again: the hidden section and the
+        // "set elsewhere" list are drawn too.
+        app.advanced.scroll.scroll_by(100_000, 800, 1_000_000);
+        app.render(&mut buffer, Scale::ONE);
+
+        let sharpen = app
+            .advanced
+            .specs
+            .iter()
+            .position(|spec| spec.flag == "--sharpen")
+            .expect("--sharpen");
+        let Value::Text(field) = &mut app.advanced.values[sharpen] else {
+            panic!("--sharpen takes a value");
+        };
+        field.set_text("9");
+        assert!(app.raw_options().is_err(), "a bad value blocks the batch");
+        app.render(&mut buffer, Scale::ONE);
+        app.select_all();
+        app.start_batch();
+        assert!(!app.batch.running);
+        assert!(
+            app.batch
+                .errors
+                .iter()
+                .any(|(source, message)| source == Path::new("Advanced options")
+                    && message.contains("--sharpen")),
+            "{:?}",
+            app.batch.errors
+        );
     }
 
     #[test]

@@ -147,7 +147,7 @@ impl GuidanceMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Preset {
     Neutral,
@@ -188,7 +188,7 @@ impl Preset {
 /// `archive` is today's unattended path and must not move pixels. The other
 /// variants expand to explicit flags; they are not promotions into
 /// `archive-auto-v9`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum FeatureBundle {
     /// Current archive-auto-v9 defaults. No extra operators.
@@ -223,12 +223,18 @@ pub const BUNDLE_HDR_STRENGTH: f32 = 0.5;
 /// `--bundle local-tone` strength. Same value Slice 8 evaluated (`--local-tone 0.35`).
 pub const BUNDLE_LOCAL_TONE_STRENGTH: f32 = 0.35;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OutputFormat {
+    /// 16-bit uncompressed TIFF.
     Tiff,
+    /// 16-bit PNG.
     Png,
+    /// 8-bit JPEG through `jpeg-encoder`; see [`JpegSettings`].
     Jpeg,
+    /// JPEG XL through `jpxl`: lossless Modular at quality 100, otherwise lossy
+    /// VarDCT to a SSIMULACRA2 floor; see [`JxlSettings`].
+    Jxl,
 }
 
 impl OutputFormat {
@@ -237,6 +243,16 @@ impl OutputFormat {
             Self::Tiff => "tif",
             Self::Png => "png",
             Self::Jpeg => "jpg",
+            Self::Jxl => "jxl",
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Tiff => "tiff",
+            Self::Png => "png",
+            Self::Jpeg => "jpeg",
+            Self::Jxl => "jxl",
         }
     }
 }
@@ -246,7 +262,7 @@ impl OutputFormat {
 ///
 /// The mapping onto `jpeg_encoder::SamplingFactor` lives in
 /// [`crate::metadata`] so this enum carries no dependency on the encoder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum JpegSubsampling {
     /// 4:4:4 below the quality threshold and 4:2:0 above it, matching what most
@@ -276,7 +292,7 @@ impl JpegSubsampling {
 
 /// Everything the `jpeg-encoder` crate lets a caller tune, gathered so the
 /// whole JPEG configuration travels as one value from the CLI to the writer.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JpegSettings {
     /// Quality from 1 to 100.
     pub quality: u8,
@@ -320,7 +336,110 @@ impl Default for JpegSettings {
     }
 }
 
-#[derive(Debug, Clone)]
+/// Lossy JPEG XL search budget. Maps onto `jpxl::Effort`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum JxlSpeed {
+    /// Bounded search, lower latency.
+    Fast,
+    /// The encoder's production balance of density, quality and latency.
+    #[default]
+    Balanced,
+}
+
+impl JxlSpeed {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Fast => "fast",
+            Self::Balanced => "balanced",
+        }
+    }
+}
+
+/// What a lossy JPEG XL encode does when the encoder cannot verify a stream at
+/// the requested SSIMULACRA2 floor. Maps onto `jpxl::QualityFallback`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum JxlFallback {
+    /// Write the finest verified stream even though it scores below the floor.
+    /// The default: an unattended batch should not lose a frame over it.
+    #[default]
+    BestEffort,
+    /// Write a lossless stream instead (large, but the floor holds).
+    Lossless,
+    /// Fail the file.
+    Refuse,
+}
+
+impl JxlFallback {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::BestEffort => "best-effort",
+            Self::Lossless => "lossless",
+            Self::Refuse => "refuse",
+        }
+    }
+}
+
+/// Everything the JPEG XL writer lets a caller tune.
+///
+/// The output is always signalled as sRGB: every render this crate produces is
+/// sRGB-encoded whatever `--working-space` says (see
+/// [`crate::metadata::OutputColorSpace`]), and that is also the only colour
+/// space jpxl's lossy path accepts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct JxlSettings {
+    /// Minimum SSIMULACRA2 score, 1 to 100. 100 selects lossless Modular.
+    pub quality: u8,
+    /// Lossy search budget. Ignored at quality 100.
+    pub speed: JxlSpeed,
+    /// Lossless Modular effort, 1 (fastest) to 9 (densest). Used at quality
+    /// 100 and by [`JxlFallback::Lossless`].
+    pub lossless_effort: u8,
+    /// Bits per sample written: 8 or 16. The render is 16-bit either way.
+    pub bit_depth: u8,
+    /// What to do when the lossy floor cannot be verified.
+    pub fallback: JxlFallback,
+}
+
+impl JxlSettings {
+    /// The unattended archive default: SSIMULACRA2 90 (visually transparent
+    /// at normal viewing), 16-bit samples, balanced search.
+    pub const fn archive() -> Self {
+        Self {
+            quality: 90,
+            speed: JxlSpeed::Balanced,
+            lossless_effort: 3,
+            bit_depth: 16,
+            fallback: JxlFallback::BestEffort,
+        }
+    }
+
+    pub const fn is_lossless(&self) -> bool {
+        self.quality >= 100
+    }
+}
+
+impl Default for JxlSettings {
+    fn default() -> Self {
+        Self::archive()
+    }
+}
+
+/// Every setting of a run: what to render, how to encode it, and where to put it.
+///
+/// [`RunOptions::default`] (or [`RunOptions::automatic`]) is the unattended
+/// archive profile the CLI uses with no flags. Change the fields you care about,
+/// then call [`RunOptions::validate`] — [`crate::process_file`] and
+/// [`crate::batch::run_batch`] call it for you.
+///
+/// Serializes to and from JSON, so a caller can keep option presets. Missing
+/// fields take the automatic default. The one field that does not round-trip is
+/// the loaded `hue_sat_map` table: keep its path and load it with
+/// [`RunOptions::load_hue_sat_map`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RunOptions {
     pub output_dir: PathBuf,
     pub format: OutputFormat,
@@ -334,6 +453,9 @@ pub struct RunOptions {
     pub emit_baseline: bool,
     pub write_sidecar: bool,
     pub jpeg: JpegSettings,
+    /// JPEG XL encoder settings; used only when `format` is [`OutputFormat::Jxl`].
+    #[serde(default)]
+    pub jxl: JxlSettings,
     pub max_samples: usize,
     pub recursive: bool,
     pub dry_run: bool,
@@ -447,11 +569,21 @@ pub struct RunOptions {
     pub lens_correction: crate::lens::LensCorrectionMode,
     /// Optional DCP HueSatMap applied after the colour matrix. `None` is the
     /// unattended default and is byte-identical to omitting `--hue-sat-map`.
+    #[serde(skip)]
     pub hue_sat_map: Option<std::sync::Arc<crate::huesatmap::HueSatMap>>,
     /// Blend of the HueSatMap, 0 to 1. Ignored when `hue_sat_map` is `None`.
     /// Zero is an exact no-op even when a table is loaded.
     pub hue_sat_map_strength: f32,
 }
+
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self::automatic(PathBuf::from(DEFAULT_OUTPUT_DIR))
+    }
+}
+
+/// The CLI's default `--output`.
+pub const DEFAULT_OUTPUT_DIR: &str = "raw-autotune-output";
 
 impl RunOptions {
     /// `v9` puts guided chroma denoising in the same compressed domain as its
@@ -475,6 +607,207 @@ impl RunOptions {
             || self.semantic_sky_chroma > 0.0
     }
 
+    /// Reject settings no stage can honour. The single validation path: the
+    /// CLI, [`crate::api`], [`crate::process_file`] and
+    /// [`crate::batch::run_batch`] all call it.
+    ///
+    /// Messages name both the field and its CLI flag.
+    pub fn validate(&self) -> anyhow::Result<()> {
+        use anyhow::ensure;
+        fn unit(value: f32) -> bool {
+            value.is_finite() && (0.0..=1.0).contains(&value)
+        }
+        fn within(value: f32, low: f32, high: f32) -> bool {
+            value.is_finite() && (low..=high).contains(&value)
+        }
+        ensure!(
+            (1..=100).contains(&self.jpeg.quality),
+            "jpeg.quality (--jpeg-quality) must be between 1 and 100"
+        );
+        ensure!(
+            (1..=100).contains(&self.jxl.quality),
+            "jxl.quality (--jxl-quality) must be between 1 and 100"
+        );
+        ensure!(
+            (1..=9).contains(&self.jxl.lossless_effort),
+            "jxl.lossless_effort (--jxl-lossless-effort) must be between 1 and 9"
+        );
+        ensure!(
+            matches!(self.jxl.bit_depth, 8 | 16),
+            "jxl.bit_depth (--jxl-bit-depth) must be 8 or 16"
+        );
+        ensure!(
+            self.max_samples >= 1_000,
+            "max_samples (--max-samples) must be at least 1000"
+        );
+        ensure!(
+            self.exposure_bias_ev.is_finite(),
+            "exposure_bias_ev (--exposure-bias) must be finite"
+        );
+        ensure!(
+            unit(self.local_white_balance),
+            "local_white_balance (--local-white-balance) must be between 0 and 1"
+        );
+        ensure!(
+            unit(self.local_tone),
+            "local_tone (--local-tone) must be between 0 and 1"
+        );
+        ensure!(unit(self.hdr), "hdr (--hdr) must be between 0 and 1");
+        ensure!(
+            !(self.hdr > 0.0 && self.local_tone > 0.0),
+            "hdr (--hdr) and local_tone (--local-tone) are two local-tone operators; set only one"
+        );
+        ensure!(
+            unit(self.semantic_sky_highlights),
+            "semantic_sky_highlights (--semantic-sky-highlights) must be between 0 and 1"
+        );
+        ensure!(
+            self.semantic_sky_highlights == 0.0 || self.semantic,
+            "semantic_sky_highlights (--semantic-sky-highlights) requires semantic (--semantic)"
+        );
+        ensure!(
+            unit(self.semantic_sky_chroma),
+            "semantic_sky_chroma (--semantic-sky-chroma) must be between 0 and 1"
+        );
+        ensure!(
+            self.semantic_sky_chroma == 0.0 || self.semantic,
+            "semantic_sky_chroma (--semantic-sky-chroma) requires semantic (--semantic)"
+        );
+        ensure!(
+            self.preview_exposure.is_none_or(unit),
+            "preview_exposure (--preview-exposure) must be between 0 and 1"
+        );
+        ensure!(
+            within(self.saturation_scale, 0.0, 4.0),
+            "saturation_scale (--saturation-scale) must be between 0 and 4"
+        );
+        // The lower bound is not 0: the exponent is clamped to 0.45 downstream,
+        // but a zero multiplier would mean "no highlight branch at all", which
+        // the curve has no sensible reading of. The upper bound is where the
+        // 0.45..4.0 clamp on the exponent binds for every realistic input range.
+        ensure!(
+            within(self.highlight_contrast, 0.25, 4.0),
+            "highlight_contrast (--highlight-contrast) must be between 0.25 and 4"
+        );
+        ensure!(
+            unit(self.highlight_color_ratio_exponent),
+            "highlight_color_ratio_exponent (--highlight-color-ratio-exponent) must be between 0 and 1"
+        );
+        ensure!(
+            within(self.chroma_denoise, 0.0, 2.0),
+            "chroma_denoise (--chroma-denoise) must be between 0 and 2"
+        );
+        ensure!(
+            within(self.luma_denoise, 0.0, 2.0),
+            "luma_denoise (--luma-denoise) must be between 0 and 2"
+        );
+        ensure!(
+            unit(self.night_tone),
+            "night_tone (--night-tone) must be between 0 and 1"
+        );
+        ensure!(
+            within(self.sharpen, 0.0, 3.0),
+            "sharpen (--sharpen) must be between 0 and 3"
+        );
+        ensure!(
+            unit(self.hot_pixels),
+            "hot_pixels (--hot-pixels) must be between 0 and 1"
+        );
+        ensure!(
+            unit(self.highlight_reconstruction),
+            "highlight_reconstruction (--highlight-reconstruction) must be between 0 and 1"
+        );
+        ensure!(
+            unit(self.spatial_highlight_floor),
+            "spatial_highlight_floor (--spatial-highlight-floor) must be between 0 and 1"
+        );
+        if self.highlight_method.is_spatial() {
+            ensure!(
+                self.raw_color_path == crate::color::RawColorPath::Owned,
+                "highlight_method (--highlight-method) {} requires raw_color_path (--raw-color-path) owned",
+                self.highlight_method.as_str()
+            );
+            ensure!(
+                self.highlight_reconstruction == 1.0,
+                "highlight_method (--highlight-method) {} requires highlight_reconstruction (--highlight-reconstruction) 1",
+                self.highlight_method.as_str()
+            );
+        }
+        ensure!(
+            unit(self.hue_sat_map_strength),
+            "hue_sat_map_strength (--hue-sat-map-strength) must be between 0 and 1"
+        );
+        if let crate::reference::ReferenceSource::Directory(directory) = &self.reference {
+            ensure!(
+                directory.is_dir(),
+                "reference directory (--reference-dir) is not a directory: {}",
+                directory.display()
+            );
+        }
+        Ok(())
+    }
+
+    /// Settings that are valid but will not do what they look like they do.
+    /// Never fatal; front ends show them to the user.
+    pub fn warnings(&self) -> Vec<String> {
+        let mut warnings = Vec::new();
+        if self.raw_color_path == crate::color::RawColorPath::Rawler
+            && (self.hot_pixels > 0.0 || self.highlight_reconstruction > 0.0)
+        {
+            warnings.push(
+                "--hot-pixels, --highlight-reconstruction and --dng-color act only on the                  owned colour path; they are ignored with --raw-color-path rawler"
+                    .to_string(),
+            );
+        }
+        if self.format == OutputFormat::Jxl
+            && self.jxl.is_lossless()
+            && self.jxl.bit_depth == 16
+            && self.jxl.lossless_effort > 5
+        {
+            warnings.push(
+                "lossless 16-bit JPEG XL above --jxl-lossless-effort 5 is very slow on                  full-size frames"
+                    .to_string(),
+            );
+        }
+        warnings
+    }
+
+    /// Load the table [`Preset::Vivid`] develops through, unless a table is
+    /// already set. The CLI does this while parsing; library entry points call
+    /// it so that `preset = Vivid` alone behaves as `--preset vivid` does. A
+    /// strength of 0 with no table loaded is the "no table" default and becomes
+    /// full strength, matching the CLI.
+    pub fn resolve_preset_tables(&mut self) -> anyhow::Result<()> {
+        if self.preset.wants_vivid_table() && self.hue_sat_map.is_none() {
+            self.hue_sat_map = Some(std::sync::Arc::new(
+                crate::huesatmap::HueSatMap::bundled_sony_a7c()?,
+            ));
+            if self.hue_sat_map_strength == 0.0 {
+                self.hue_sat_map_strength = 1.0;
+            }
+        }
+        Ok(())
+    }
+
+    /// Load a DCP HueSatMap from `path` into `hue_sat_map`, with `strength`.
+    /// The table is the one setting [`RunOptions`] does not serialize.
+    pub fn load_hue_sat_map(
+        &mut self,
+        path: &std::path::Path,
+        strength: f32,
+    ) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            path.is_file(),
+            "--hue-sat-map is not a file: {}",
+            path.display()
+        );
+        self.hue_sat_map = Some(std::sync::Arc::new(crate::huesatmap::HueSatMap::load(
+            path,
+        )?));
+        self.hue_sat_map_strength = strength;
+        Ok(())
+    }
+
     /// The unattended archive profile shared by the flag CLI and the minimal
     /// interactive front-end. Callers change only explicit user overrides.
     pub fn automatic(output_dir: PathBuf) -> Self {
@@ -489,6 +822,7 @@ impl RunOptions {
             emit_baseline: false,
             write_sidecar: false,
             jpeg: JpegSettings::archive(),
+            jxl: JxlSettings::archive(),
             max_samples: 250_000,
             recursive: true,
             dry_run: false,
@@ -505,7 +839,7 @@ impl RunOptions {
             semantic_sky_highlights: 0.0,
             semantic_sky_chroma: 0.0,
             semantic_faces: crate::scene::FACE_DETECTION_DEFAULT,
-            semantic_model_dir: PathBuf::from(crate::scene::DEFAULT_MODEL_DIR),
+            semantic_model_dir: crate::scene::default_model_dir(),
             illuminant: false,
             scene_classify: false,
             write_metadata: true,
@@ -534,10 +868,41 @@ impl RunOptions {
     }
 }
 
-#[derive(Debug, Clone)]
+/// One file of a run.
+#[derive(Debug, Clone, Default)]
 pub struct InputJob {
     pub input: PathBuf,
+    /// Where under `output_dir` the output goes, as `<dir>/<stem>.<ext>`; the
+    /// writer appends `_<preset>` to the stem.
     pub relative: PathBuf,
+    /// Write the image to exactly this path instead, ignoring `relative`,
+    /// `output_dir` and the preset suffix. A sidecar goes next to it with a
+    /// `.json` extension, a baseline with a `_baseline` stem suffix.
+    pub output: Option<PathBuf>,
+}
+
+impl InputJob {
+    /// A job whose output lands at `<output_dir>/<file stem>_<preset>.<ext>`.
+    pub fn new(input: impl Into<PathBuf>) -> Self {
+        let input = input.into();
+        let relative = input
+            .file_name()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("image.raw"));
+        Self {
+            input,
+            relative,
+            output: None,
+        }
+    }
+
+    /// A job whose output is written to exactly `output`.
+    pub fn with_output(input: impl Into<PathBuf>, output: impl Into<PathBuf>) -> Self {
+        Self {
+            output: Some(output.into()),
+            ..Self::new(input)
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -992,6 +1357,45 @@ pub struct SummaryEntry {
     pub error: Option<String>,
 }
 
+fn is_zero(value: &usize) -> bool {
+    *value == 0
+}
+
+impl SummaryEntry {
+    /// The row for a file that was never started because the batch was
+    /// cancelled.
+    pub fn cancelled(job: &InputJob) -> Self {
+        Self {
+            input: job.input.to_string_lossy().into_owned(),
+            output: None,
+            camera: "not decoded".to_string(),
+            status: "cancelled",
+            elapsed_ms: 0,
+            baseline_exposure_ev: 0.0,
+            analysis: None,
+            parameters: None,
+            measured: None,
+            noise: None,
+            noise_floor: None,
+            shot: None,
+            preview: None,
+            local_tone: None,
+            hdr: None,
+            chroma_denoise: None,
+            luma_denoise: None,
+            scene: None,
+            illuminant: None,
+            scene_lighting: None,
+            encoder_hints: None,
+            sharpen: None,
+            reference: None,
+            color: None,
+            guidance_mode: None,
+            error: None,
+        }
+    }
+}
+
 /// One half of the split scorecard: everything measured over the files that were
 /// developed in a single guidance mode.
 ///
@@ -1101,6 +1505,10 @@ pub struct BatchSummary {
     pub nondeterministic_illuminant_files: usize,
     /// Group key to frame count, for runs that pooled noise.
     pub pooled_groups: BTreeMap<String, usize>,
+    /// Files never started because the batch was cancelled. Omitted when zero,
+    /// so an uncancelled run serializes exactly as before.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub cancelled: usize,
     pub files: Vec<SummaryEntry>,
 }
 

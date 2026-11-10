@@ -9,7 +9,7 @@ use crate::color::{ColorReport, DevelopOptions, RawColorPath, WorkingSpace};
 use crate::demosaic::DemosaicMethod;
 use crate::rescale::SubBlack;
 use crate::types::{AnalysisStats, CameraMetadata, GuidanceMode, Preset, RunOptions, ToneParams};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use serde::Serialize;
 use std::path::Path;
 
@@ -162,101 +162,52 @@ impl RenderOptions {
         }
     }
 
-    fn validate(&self) -> Result<()> {
-        ensure!(
-            self.exposure_bias_ev.is_finite(),
-            "exposure_bias_ev must be finite"
-        );
-        ensure!(
-            self.max_samples >= 1_000,
-            "max_samples must be at least 1000"
-        );
-        ensure!(
-            self.local_white_balance.is_finite() && (0.0..=1.0).contains(&self.local_white_balance),
-            "local_white_balance must be between 0 and 1"
-        );
-        ensure!(
-            self.local_tone.is_finite() && (0.0..=1.0).contains(&self.local_tone),
-            "local_tone must be between 0 and 1"
-        );
-        ensure!(
-            self.hdr.is_finite() && (0.0..=1.0).contains(&self.hdr),
-            "hdr must be between 0 and 1"
-        );
-        ensure!(
-            !(self.hdr > 0.0 && self.local_tone > 0.0),
-            "hdr and local_tone are two local-tone operators; set only one"
-        );
-        ensure!(
-            self.semantic_sky_highlights.is_finite()
-                && (0.0..=1.0).contains(&self.semantic_sky_highlights),
-            "semantic_sky_highlights must be between 0 and 1"
-        );
-        ensure!(
-            self.semantic_sky_highlights == 0.0 || self.semantic,
-            "semantic_sky_highlights requires semantic inference"
-        );
-        ensure!(
-            self.semantic_sky_chroma.is_finite() && (0.0..=1.0).contains(&self.semantic_sky_chroma),
-            "semantic_sky_chroma must be between 0 and 1"
-        );
-        ensure!(
-            self.semantic_sky_chroma == 0.0 || self.semantic,
-            "semantic_sky_chroma requires semantic inference"
-        );
-        ensure!(
-            self.preview_exposure
-                .is_none_or(|value| value.is_finite() && (0.0..=1.0).contains(&value)),
-            "preview_exposure must be between 0 and 1"
-        );
-        ensure!(
-            self.saturation_scale.is_finite() && (0.0..=4.0).contains(&self.saturation_scale),
-            "saturation_scale must be between 0 and 4"
-        );
-        ensure!(
-            self.highlight_contrast.is_finite() && (0.25..=4.0).contains(&self.highlight_contrast),
-            "highlight_contrast must be between 0.25 and 4"
-        );
-        ensure!(
-            self.highlight_color_ratio_exponent.is_finite()
-                && (0.0..=1.0).contains(&self.highlight_color_ratio_exponent),
-            "highlight_color_ratio_exponent must be between 0 and 1"
-        );
-        ensure!(
-            self.chroma_denoise.is_finite() && (0.0..=2.0).contains(&self.chroma_denoise),
-            "chroma_denoise must be between 0 and 2"
-        );
-        ensure!(
-            self.luma_denoise.is_finite() && (0.0..=2.0).contains(&self.luma_denoise),
-            "luma_denoise must be between 0 and 2"
-        );
-        ensure!(
-            self.night_tone.is_finite() && (0.0..=1.0).contains(&self.night_tone),
-            "night_tone must be between 0 and 1"
-        );
-        ensure!(
-            self.sharpen.is_finite() && (0.0..=3.0).contains(&self.sharpen),
-            "sharpen must be between 0 and 3"
-        );
-        ensure!(
-            self.hot_pixels.is_finite() && (0.0..=1.0).contains(&self.hot_pixels),
-            "hot_pixels must be between 0 and 1"
-        );
-        ensure!(
-            self.highlight_reconstruction.is_finite()
-                && (0.0..=1.0).contains(&self.highlight_reconstruction),
-            "highlight_reconstruction must be between 0 and 1"
-        );
-        ensure!(
-            !self.highlight_method.is_spatial() || self.highlight_reconstruction == 1.0,
-            "spatial highlight methods require highlight_reconstruction 1"
-        );
-        ensure!(
-            self.spatial_highlight_floor.is_finite()
-                && (0.0..=1.0).contains(&self.spatial_highlight_floor),
-            "spatial_highlight_floor must be between 0 and 1"
-        );
-        Ok(())
+    /// The [`RunOptions`] these controls correspond to, with every
+    /// file-management member at its automatic default. Lets the batch and
+    /// in-memory paths share one definition of a valid render.
+    pub fn to_run_options(&self) -> RunOptions {
+        let mut options = RunOptions::automatic(std::path::PathBuf::new());
+        options.preset = self.preset;
+        options.exposure_bias_ev = self.exposure_bias_ev;
+        options.max_samples = self.max_samples;
+        options.local_white_balance = self.local_white_balance;
+        options.local_tone = self.local_tone;
+        options.hdr = self.hdr;
+        options.preview_exposure = self.preview_exposure;
+        options.raw_color_path = self.raw_color_path;
+        options.working_space = self.working_space;
+        options.sub_black = self.sub_black;
+        options.saturation_scale = self.saturation_scale;
+        options.highlight_contrast = self.highlight_contrast;
+        options.highlight_color_ratio_exponent = self.highlight_color_ratio_exponent;
+        options.chroma_denoise = self.chroma_denoise;
+        options.luma_denoise = self.luma_denoise;
+        options.night_tone = self.night_tone;
+        options.sharpen = self.sharpen;
+        options.demosaic = self.demosaic;
+        options.hot_pixels = self.hot_pixels;
+        options.highlight_reconstruction = self.highlight_reconstruction;
+        options.highlight_method = self.highlight_method;
+        options.spatial_highlight_floor = self.spatial_highlight_floor;
+        options.full_dng_color = self.full_dng_color;
+        options.lens_correction = self.lens_correction;
+        options.hue_sat_map = self.hue_sat_map.clone();
+        options.hue_sat_map_strength = self.hue_sat_map_strength;
+        options.write_metadata = self.metadata;
+        options.semantic = self.semantic;
+        options.semantic_sky_highlights = self.semantic_sky_highlights;
+        options.semantic_sky_chroma = self.semantic_sky_chroma;
+        options.semantic_faces = self.semantic_faces;
+        options.semantic_model_dir = self.semantic_model_dir.clone();
+        options.illuminant = self.illuminant;
+        options.scene_classify = self.scene_classify;
+        options
+    }
+
+    /// Reject controls no stage can honour; the same checks the CLI makes
+    /// ([`RunOptions::validate`]).
+    pub fn validate(&self) -> Result<()> {
+        self.to_run_options().validate()
     }
 }
 
@@ -437,13 +388,38 @@ pub fn render_file(path: impl AsRef<Path>, options: &RenderOptions) -> Result<Re
 /// the `Vec<u16>` produced by the tone renderer is returned as-is. The
 /// `pixel_format` member of [`RenderOptions`] only controls [`render_file`] and
 /// is intentionally ignored here.
+///
+/// A decoder or developer panic is caught and returned as an error, so one bad
+/// file cannot take down the caller.
 pub fn render_file_rgb16(
     path: impl AsRef<Path>,
     options: &RenderOptions,
 ) -> Result<RenderedRgb16Image> {
     options.validate()?;
     let path = path.as_ref();
+    let mut options = options.clone();
+    if options.preset.wants_vivid_table() && options.hue_sat_map.is_none() {
+        // As the CLI and the batch API do for `--preset vivid`.
+        options.hue_sat_map = Some(std::sync::Arc::new(
+            crate::huesatmap::HueSatMap::bundled_sony_a7c()?,
+        ));
+        if options.hue_sat_map_strength == 0.0 {
+            options.hue_sat_map_strength = 1.0;
+        }
+    }
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        render_file_rgb16_inner(path, &options)
+    })) {
+        Ok(result) => result,
+        Err(payload) => Err(anyhow::anyhow!(
+            "RAW decoder/developer panicked while rendering {}: {}",
+            path.display(),
+            crate::pipeline::panic_text(payload)
+        )),
+    }
+}
 
+fn render_file_rgb16_inner(path: &Path, options: &RenderOptions) -> Result<RenderedRgb16Image> {
     let preview_strength = options
         .preview_exposure
         .unwrap_or(crate::preview::AUTO_STRENGTH);

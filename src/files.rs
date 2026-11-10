@@ -68,6 +68,7 @@ pub fn discover_inputs(inputs: &[PathBuf], recursive: bool) -> Result<Vec<InputJ
             jobs.push(InputJob {
                 input: input.clone(),
                 relative,
+                output: None,
             });
             continue;
         }
@@ -97,6 +98,7 @@ pub fn discover_inputs(inputs: &[PathBuf], recursive: bool) -> Result<Vec<InputJ
             jobs.push(InputJob {
                 input: entry.path().to_path_buf(),
                 relative: root_label.join(inside_root),
+                output: None,
             });
         }
     }
@@ -122,6 +124,20 @@ pub fn discover_inputs(inputs: &[PathBuf], recursive: bool) -> Result<Vec<InputJ
 }
 
 pub fn output_paths(job: &InputJob, options: &RunOptions) -> Result<OutputPaths> {
+    if let Some(image) = &job.output {
+        let stem = image
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .context("output filename is not valid UTF-8")?;
+        let baseline = image
+            .with_file_name(format!("{stem}_baseline"))
+            .with_extension(options.format.extension());
+        return Ok(OutputPaths {
+            image: image.clone(),
+            sidecar: image.with_extension("json"),
+            baseline,
+        });
+    }
     let parent = job.relative.parent().unwrap_or_else(|| Path::new(""));
     let stem = job
         .relative

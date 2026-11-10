@@ -90,6 +90,7 @@ fn print_summary(inputs: &[PathBuf], options: &RunOptions) {
             OutputFormat::Jpeg => "JPEG",
             OutputFormat::Png => "PNG",
             OutputFormat::Tiff => "TIFF",
+            OutputFormat::Jxl => "JPEG XL",
         },
         options.jpeg.quality
     );

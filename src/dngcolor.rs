@@ -1223,6 +1223,7 @@ fn invert44(matrix: &Mat44) -> Option<Mat44> {
                 continue;
             }
             let factor = augmented[row][column];
+            #[allow(clippy::needless_range_loop)] // reads one row while writing another
             for j in 0..8 {
                 augmented[row][j] -= factor * augmented[column][j];
             }

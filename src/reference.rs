@@ -58,7 +58,8 @@ use std::path::{Path, PathBuf};
 const REFERENCE_EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "JPG", "JPEG"];
 
 /// Where to look for the camera's rendering of a RAW.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ReferenceSource {
     /// Do not look. The default: most runs are not corpus work.
     Disabled,

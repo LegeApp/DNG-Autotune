@@ -7,7 +7,7 @@ use crate::reference::ReferenceSource;
 use crate::rescale::SubBlack;
 use crate::types::{
     BUNDLE_HDR_STRENGTH, BUNDLE_LOCAL_TONE_STRENGTH, FeatureBundle, JpegSettings, JpegSubsampling,
-    OutputFormat, Preset, RunOptions,
+    JxlFallback, JxlSettings, JxlSpeed, OutputFormat, Preset, RunOptions,
 };
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
@@ -93,6 +93,31 @@ pub struct Cli {
     #[arg(long, value_enum, default_value = "444")]
     pub jpeg_subsampling: JpegSubsampling,
 
+    /// JPEG XL minimum SSIMULACRA2 score, 1 to 100. 100 is mathematically
+    /// lossless (Modular); anything lower is lossy VarDCT verified against the
+    /// floor. Only affects `--format jxl`.
+    #[arg(long, value_name = "SCORE", default_value_t = JxlSettings::archive().quality)]
+    pub jxl_quality: u8,
+
+    /// JPEG XL lossy search budget. Only affects `--format jxl` below quality 100.
+    #[arg(long, value_enum, default_value = "balanced")]
+    pub jxl_speed: JxlSpeed,
+
+    /// JPEG XL lossless Modular effort, 1 (fastest) to 9 (densest). Used at
+    /// `--jxl-quality 100` and by `--jxl-fallback lossless`.
+    #[arg(long, value_name = "1-9", default_value_t = JxlSettings::archive().lossless_effort)]
+    pub jxl_lossless_effort: u8,
+
+    /// JPEG XL bits per sample: 16 keeps the full render, 8 matches JPEG.
+    #[arg(long, value_name = "8|16", default_value_t = JxlSettings::archive().bit_depth)]
+    pub jxl_bit_depth: u8,
+
+    /// What a lossy JPEG XL encode does when the SSIMULACRA2 floor cannot be
+    /// verified: write the best stream it found, write lossless instead, or
+    /// fail the file.
+    #[arg(long, value_enum, default_value = "best-effort")]
+    pub jxl_fallback: JxlFallback,
+
     /// Approximate maximum number of pixels sampled for global analysis.
     #[arg(long, default_value_t = 250_000)]
     pub max_samples: usize,
@@ -100,6 +125,11 @@ pub struct Cli {
     /// Do not recurse into subdirectories.
     #[arg(long)]
     pub no_recursive: bool,
+
+    /// Recurse into subdirectories of each input folder. The default; the flag
+    /// exists so a script can say so explicitly.
+    #[arg(long, conflicts_with = "no_recursive")]
+    pub recursive: bool,
 
     /// Decode and analyze but write no images or sidecars.
     #[arg(long)]
@@ -447,30 +477,9 @@ impl Cli {
     /// Convert CLI arguments, retaining the internal estimator selector used
     /// by the binary's batch entry point.
     pub fn into_pipeline_options(self) -> Result<(Vec<PathBuf>, RunOptions, HighlightMethod)> {
-        ensure!(
-            (1..=100).contains(&self.jpeg_quality),
-            "--jpeg-quality must be between 1 and 100"
-        );
-        ensure!(
-            self.max_samples >= 1_000,
-            "--max-samples must be at least 1000"
-        );
-        ensure!(
-            self.exposure_bias.is_finite(),
-            "--exposure-bias must be finite"
-        );
-        ensure!(
-            self.local_white_balance.is_finite() && (0.0..=1.0).contains(&self.local_white_balance),
-            "--local-white-balance must be between 0 and 1"
-        );
-        ensure!(
-            self.local_tone.is_finite() && (0.0..=1.0).contains(&self.local_tone),
-            "--local-tone must be between 0 and 1"
-        );
-        ensure!(
-            self.hdr.is_finite() && (0.0..=1.0).contains(&self.hdr),
-            "--hdr must be between 0 and 1"
-        );
+        // Range checks live in `RunOptions::validate`, called at the end, so
+        // the CLI, the in-memory API and the batch API reject exactly the same
+        // things. What stays here is about the arguments themselves.
         let (semantic, illuminant, scene_classify, hdr, local_tone) = expand_bundle(
             self.bundle,
             self.semantic,
@@ -480,112 +489,12 @@ impl Cli {
             self.local_tone,
         );
         ensure!(
-            !(hdr > 0.0 && local_tone > 0.0),
-            "--hdr and --local-tone are two local-tone operators; pass only one"
-        );
-        ensure!(
-            self.semantic_sky_highlights.is_finite()
-                && (0.0..=1.0).contains(&self.semantic_sky_highlights),
-            "--semantic-sky-highlights must be between 0 and 1"
-        );
-        ensure!(
-            self.semantic_sky_highlights == 0.0 || semantic,
-            "--semantic-sky-highlights requires --semantic"
-        );
-        ensure!(
-            self.semantic_sky_chroma.is_finite() && (0.0..=1.0).contains(&self.semantic_sky_chroma),
-            "--semantic-sky-chroma must be between 0 and 1"
-        );
-        ensure!(
-            self.semantic_sky_chroma == 0.0 || semantic,
-            "--semantic-sky-chroma requires --semantic"
-        );
-        ensure!(
             self.semantic_model_dir.is_none() || semantic || illuminant || scene_classify,
             "--semantic-model-dir requires --semantic, --illuminant or --scene-classify"
         );
-        ensure!(
-            self.preview_exposure
-                .is_none_or(|value| value.is_finite() && (0.0..=1.0).contains(&value)),
-            "--preview-exposure must be between 0 and 1"
-        );
-        ensure!(
-            self.saturation_scale.is_finite() && (0.0..=4.0).contains(&self.saturation_scale),
-            "--saturation-scale must be between 0 and 4"
-        );
-        // The lower bound is not 0: the exponent is clamped to 0.45 downstream,
-        // but a zero multiplier would mean "no highlight branch at all", which
-        // the curve has no sensible reading of. The upper bound is where the
-        // 0.45..4.0 clamp on the exponent binds for every realistic input range.
-        ensure!(
-            self.highlight_contrast.is_finite() && (0.25..=4.0).contains(&self.highlight_contrast),
-            "--highlight-contrast must be between 0.25 and 4"
-        );
-        ensure!(
-            self.highlight_color_ratio_exponent.is_finite()
-                && (0.0..=1.0).contains(&self.highlight_color_ratio_exponent),
-            "--highlight-color-ratio-exponent must be between 0 and 1"
-        );
-        ensure!(
-            self.chroma_denoise.is_finite() && (0.0..=2.0).contains(&self.chroma_denoise),
-            "--chroma-denoise must be between 0 and 2"
-        );
-        ensure!(
-            self.luma_denoise.is_finite() && (0.0..=2.0).contains(&self.luma_denoise),
-            "--luma-denoise must be between 0 and 2"
-        );
-        ensure!(
-            self.night_tone.is_finite() && (0.0..=1.0).contains(&self.night_tone),
-            "--night-tone must be between 0 and 1"
-        );
-        ensure!(
-            self.sharpen.is_finite() && (0.0..=3.0).contains(&self.sharpen),
-            "--sharpen must be between 0 and 3"
-        );
-        ensure!(
-            self.hot_pixels.is_finite() && (0.0..=1.0).contains(&self.hot_pixels),
-            "--hot-pixels must be between 0 and 1"
-        );
-        ensure!(
-            self.highlight_reconstruction.is_finite()
-                && (0.0..=1.0).contains(&self.highlight_reconstruction),
-            "--highlight-reconstruction must be between 0 and 1"
-        );
-        ensure!(
-            self.spatial_highlight_floor.is_finite()
-                && (0.0..=1.0).contains(&self.spatial_highlight_floor),
-            "--spatial-highlight-floor must be between 0 and 1"
-        );
-        if self.highlight_method.is_spatial() {
-            ensure!(
-                self.raw_color_path == RawColorPath::Owned,
-                "--highlight-method {} requires --raw-color-path owned",
-                self.highlight_method.as_str()
-            );
-            ensure!(
-                self.highlight_reconstruction == 1.0,
-                "--highlight-method {} requires --highlight-reconstruction 1",
-                self.highlight_method.as_str()
-            );
-        }
-        if self.raw_color_path == RawColorPath::Rawler
-            && (self.hot_pixels > 0.0 || self.highlight_reconstruction > 0.0 || self.dng_color)
-        {
-            eprintln!(
-                "note: --hot-pixels, --highlight-reconstruction and --dng-color act only on the \
-                 owned colour path; they are ignored with --raw-color-path rawler"
-            );
-        }
 
         let reference = match self.reference_dir {
-            Some(directory) => {
-                ensure!(
-                    directory.is_dir(),
-                    "--reference-dir is not a directory: {}",
-                    directory.display()
-                );
-                ReferenceSource::Directory(directory)
-            }
+            Some(directory) => ReferenceSource::Directory(directory),
             None if self.reference => ReferenceSource::Sibling,
             None => ReferenceSource::Disabled,
         };
@@ -626,6 +535,13 @@ impl Cli {
             progressive: self.jpeg_progressive,
             optimized_huffman: !self.no_jpeg_optimize,
             subsampling: self.jpeg_subsampling,
+        };
+        options.jxl = JxlSettings {
+            quality: self.jxl_quality,
+            speed: self.jxl_speed,
+            lossless_effort: self.jxl_lossless_effort,
+            bit_depth: self.jxl_bit_depth,
+            fallback: self.jxl_fallback,
         };
         options.max_samples = self.max_samples;
         options.recursive = !self.no_recursive;
@@ -706,8 +622,30 @@ impl Cli {
             self.lens_correction
         };
 
+        options.validate()?;
         Ok((inputs, options, self.highlight_method))
     }
+}
+
+/// Build [`RunOptions`] from command-line flags, without inputs: exactly what
+/// `raw-autotune <INPUT> <args...>` would run with, through the same parsing,
+/// bundle expansion and validation.
+///
+/// `args` excludes the program name and the inputs, e.g.
+/// `["--format", "jxl", "--local-tone", "0.5"]`. Front ends that store
+/// settings as flags (the GUI's advanced pane does) use this.
+pub fn run_options_from_args<I, T>(args: I) -> Result<RunOptions>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString>,
+{
+    let argv = ["raw-autotune".into(), ".".into()]
+        .into_iter()
+        .chain(args.into_iter().map(Into::into))
+        .collect::<Vec<std::ffi::OsString>>();
+    let cli = Cli::try_parse_from(argv).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let (_, options, _) = cli.into_pipeline_options()?;
+    Ok(options)
 }
 
 /// Expand `--bundle` onto the flag values. Non-zero explicit strengths win;

@@ -1686,10 +1686,39 @@ pub fn dump_sky_chroma_map(directory: &Path, input: &Path, map: &SkyChromaMap) -
 
 pub fn model_dir(path: &Path) -> PathBuf {
     if path.as_os_str().is_empty() {
-        PathBuf::from(DEFAULT_MODEL_DIR)
+        default_model_dir()
     } else {
         path.to_path_buf()
     }
+}
+
+/// Environment variable naming the ONNX model pack directory.
+pub const MODEL_DIR_ENV: &str = "RAW_AUTOTUNE_MODELS";
+
+/// Where the model pack is looked for when no directory is given.
+///
+/// In order: `$RAW_AUTOTUNE_MODELS`; `models/artifacts` under the current
+/// directory, when it exists (the historical default, returned as the same
+/// relative path so reports do not change); `models/artifacts` beside the
+/// executable, when it exists, so a GUI started from a shortcut finds a pack
+/// installed next to it; and otherwise the relative default, which fails later
+/// with a clear "model not found" exactly as before.
+pub fn default_model_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os(MODEL_DIR_ENV).filter(|dir| !dir.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    let relative = PathBuf::from(DEFAULT_MODEL_DIR);
+    if relative.is_dir() {
+        return relative;
+    }
+    if let Some(beside_exe) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(DEFAULT_MODEL_DIR)))
+        .filter(|dir| dir.is_dir())
+    {
+        return beside_exe;
+    }
+    relative
 }
 
 #[cfg(test)]

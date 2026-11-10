@@ -36,10 +36,11 @@ fn gradient(width: u32, height: u32) -> Rgb16Image {
     })
 }
 
-const FORMATS: [(OutputFormat, &str); 3] = [
+const FORMATS: [(OutputFormat, &str); 4] = [
     (OutputFormat::Jpeg, "jpg"),
     (OutputFormat::Tiff, "tif"),
     (OutputFormat::Png, "png"),
+    (OutputFormat::Jxl, "jxl"),
 ];
 
 /// The whole "features off" guarantee, in one assertion per format.
@@ -103,6 +104,9 @@ fn every_format_carries_exif_and_reports_upright() {
             OutputFormat::Png => {
                 png_chunk(&bytes, b"eXIf").unwrap_or_else(|| panic!("{extension}: no eXIf chunk"))
             }
+            OutputFormat::Jxl => {
+                jxl_exif_box(&bytes).unwrap_or_else(|| panic!("{extension}: no Exif box"))
+            }
         };
 
         let mut cursor = Cursor::new(&exif_block);
@@ -128,9 +132,22 @@ fn every_format_carries_exif_and_reports_upright() {
 
         // And every format must be decodable afterwards, with the dimensions the
         // renderer produced.
-        let decoded = image::open(&path)
-            .unwrap_or_else(|error| panic!("{extension}: written file does not decode: {error}"));
-        assert_eq!((decoded.width(), decoded.height()), (40, 90));
+        let dimensions = if format == OutputFormat::Jxl {
+            let decoded =
+                jxl_oxide::JxlImage::read_with_defaults(bytes.as_slice()).unwrap_or_else(|error| {
+                    panic!("{extension}: written file does not parse: {error}")
+                });
+            decoded.render_frame(0).unwrap_or_else(|error| {
+                panic!("{extension}: written file does not decode: {error}")
+            });
+            (decoded.width(), decoded.height())
+        } else {
+            let decoded = image::open(&path).unwrap_or_else(|error| {
+                panic!("{extension}: written file does not decode: {error}")
+            });
+            (decoded.width(), decoded.height())
+        };
+        assert_eq!(dimensions, (40, 90));
     }
 }
 
@@ -255,6 +272,7 @@ fn real_raw_reaches_every_format() {
             OutputFormat::Tiff => bytes.clone(),
             OutputFormat::Jpeg => jpeg_app1(&bytes).expect("APP1"),
             OutputFormat::Png => png_chunk(&bytes, b"eXIf").expect("eXIf"),
+            OutputFormat::Jxl => jxl_exif_box(&bytes).expect("Exif box"),
         };
         let mut cursor = Cursor::new(&block);
         let tiff = GenericTiffReader::new(&mut cursor, 0, 0, None, &[]).expect("EXIF parses");
@@ -269,6 +287,31 @@ fn real_raw_reaches_every_format() {
 }
 
 // --- helpers ---
+
+/// The TIFF payload of a JPEG XL container's `Exif` box (ISO/IEC 18181-2:
+/// a 4-byte offset to the TIFF header, then the EXIF data).
+fn jxl_exif_box(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut index = 0;
+    while index + 8 <= bytes.len() {
+        let size = u32::from_be_bytes(bytes[index..index + 4].try_into().ok()?) as usize;
+        let kind = &bytes[index + 4..index + 8];
+        let (header, size) = match size {
+            0 => (8, bytes.len() - index),
+            1 => (
+                16,
+                u64::from_be_bytes(bytes.get(index + 8..index + 16)?.try_into().ok()?) as usize,
+            ),
+            size => (8, size),
+        };
+        let payload = bytes.get(index + header..index + size)?;
+        if kind == b"Exif" {
+            let offset = u32::from_be_bytes(payload.get(..4)?.try_into().ok()?) as usize;
+            return Some(payload.get(4 + offset..)?.to_vec());
+        }
+        index += size.max(header);
+    }
+    None
+}
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack

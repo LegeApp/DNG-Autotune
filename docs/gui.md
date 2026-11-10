@@ -1,8 +1,10 @@
-# JXL Batch Studio
+# raw-autotune-gui
 
-Batch photo studio: browse folders of photos (JPEG/PNG/TIFF/WebP/HEIC/BPG/…
-plus RAW), develop with deterministic autotune, and batch-encode to JPEG-XL or
-JPEG with the photos' metadata intact.
+The raw-autotune GUI (formerly *JXL Batch Studio*, merged into this repository
+with its history in 0.2.0): browse folders of photos (camera RAW plus
+JPEG/PNG/TIFF/WebP/HEIC/BPG/…), develop RAWs with raw-autotune's deterministic
+pipeline, and batch-encode to JPEG-XL, JPEG, TIFF or PNG with the photos'
+metadata intact.
 
 The GUI is immediate-mode on [liminalkit](../liminalkit) (`liminalkit-windowing`
 event loop + softbuffer present, `liminalkit-shell` input/scale/clipboard,
@@ -13,18 +15,39 @@ GPU.
 ## Run
 
 ```sh
-cargo run -p jxl-batch-studio
+cargo run --release --bin raw-autotune-gui
 ```
 
 Layout: toolbar (source folder, output folder, encode) · drives/places
 sidebar · wall-to-wall thumbnail browser filling the whole centre · encode
-settings (autotune, metadata, format, SSIMULACRA2 quality slider) · progress,
+settings (RAW files only, include subfolders, previews, metadata, format,
+quality slider, advanced options) · progress,
 batch report and error list. The sidebar and settings pane resize horizontally by dragging
 the edge they share with the browser. Double-click a photo (or Enter on
 the keyboard cursor) for a
 liminalview-style fullscreen viewer: arrows move through the folder, the
 wheel zooms, dragging pans, Esc goes back to the browser.
 
+- **RAW files only** narrows every listing to camera RAW files — the
+  extensions the developer itself decodes (Rawler's list), so the GUI and
+  the command line agree. Turning it on drops non-RAW files from the
+  selection.
+- **Include subfolders** makes opening a folder select its whole tree, by
+  the same background walk the sidebar checkboxes run. (Without it, the
+  sidebar checkboxes remain the way to select recursively.)
+- **Advanced options…** swaps the browser for every `raw-autotune`
+  command-line option, generated from the CLI's clap definition: switches
+  are checkboxes, choices dropdowns, values text fields (blank means the
+  CLI default), and each row's tooltip is the flag's full `--help` text. The
+  values are turned back into flags and parsed by the CLI itself, so a bad
+  value or combination shows the CLI's own error and blocks the batch. A
+  unit test fails if a CLI flag is neither in the pane nor covered by a main
+  control. RAW files in a batch, and RAW previews in the viewer, develop
+  with these options.
+- RAW files in a batch go through `raw_autotune::run_jobs` — the same batch
+  the command line runs, with its memory-planned concurrency (`--jobs`),
+  noise pooling and optional `--summary` — after non-RAW files, which keep
+  the studio's own decode → auto-levels → encode path.
 - Source folders can be picked with the file dialog or browsed in the
   sidebar, which lists mounted drives (external media included), user
   places, bookmarks, and a lazy folder tree.
@@ -77,11 +100,10 @@ wheel zooms, dragging pans, Esc goes back to the browser.
   photo, and total output vs input size; while running, elapsed time and
   an estimate of the time left. The report clears when the next batch
   starts.
-- The batch keeps two files in flight (three on hosts with more than 16
-  threads): one file decodes or develops while another encodes, which
-  roughly doubles JPEG-XL throughput. RAW develops still run one at a
-  time. Each extra in-flight file costs roughly 1.8 GB of peak memory on
-  10 MP photos.
+- Non-RAW files run two in flight (three on hosts with more than 16
+  threads): one decodes while another encodes, which roughly doubles
+  JPEG-XL throughput. RAW files then run through the library's batch,
+  whose memory planner decides how many develop at once.
 - Camera RAW+JPEG pairs (same folder, same filename): the JPEG is shown
   with a `paired` mark and starts deselected. A JPEG whose RAW is in the
   same batch is never encoded — the RAW always develops better — so the
@@ -90,37 +112,23 @@ wheel zooms, dragging pans, Esc goes back to the browser.
 - Every scrollbar drags as well as wheels. Any label that does not fit
   shows its full text in a tooltip on hover.
 - The quality slider is a 1–100 SSIMULACRA2 minimum score for JPEG-XL
-  (100 = lossless); JPEG uses it directly.
-- Output defaults to `~/Desktop`, falling back to `$HOME`, then the cwd.
+  (100 = lossless; default 90, the CLI's default); JPEG uses it directly;
+  TIFF and PNG are lossless and hide it. RAW sources keep 16 bits in TIFF,
+  PNG and (by default) JPEG-XL.
+- Output defaults to the desktop (as the OS names it), falling back to
+  `~/Desktop`, `$HOME`, then the cwd.
   An output name that already exists gets a `-2`, `-3`, … suffix instead
   of overwriting, so same-stem siblings and re-runs never clobber.
 
-## Effective license set
+## Licence
 
-The combined binary is distributed under **AGPL-3.0-only** (see `Cargo.toml`).
-
-| Component | License | Notes |
-|---|---|---|
-| `src/jobs.rs`, `src/app.rs`, `src/main.rs`, `src/fonts.rs`, `src/metadata.rs` | AGPL-3.0-only | studio code |
-| `src/places.rs` | GPL-3.0-or-later | copied verbatim from `image-viewer/src/places.rs`; combined into this AGPL-3.0-only binary under GPLv3 §13, which permits conveying a GPLv3+AGPLv3 combination under AGPLv3 |
-| `raw-autotune` (path dep) | AGPL-3.0-or-later | what makes the binary AGPL |
-| `liminalkit-shell`, `liminalkit-windowing`, `liminalkit-ui`, `liminalkit-raster`, `liminalkit-text` (path deps) | MIT OR Apache-2.0 | |
-| `jpxl` (path dep) | MIT | |
-| `still265` (path dep, `../bpg-rs`) | GPL-2.0-or-later | BPG + HEIC decoder (carries translated x265 code); "or later" admits GPLv3, combined under GPLv3 §13 like `places.rs` |
-| `jpeg-decoder 0.3` | MIT OR Apache-2.0 | DCT-scaled thumbnail decoding |
-| `moxcms 0.8` | BSD-3-Clause OR Apache-2.0 | ICC → sRGB conversion |
-| `memchr 2` | Unlicense OR MIT | embedded-preview scan |
-| `rfd =0.17.2` | MIT | crates.io folder picker |
-| `image 0.25` | MIT OR Apache-2.0 | |
-| `sysinfo 0.37` (disk) | MIT | drive enumeration |
-| `directories 6.0` | MIT OR Apache-2.0 | places + bookmarks file |
-| `anyhow 1.0` | MIT OR Apache-2.0 | |
-| `assets/DejaVuSans.ttf` | Bitstream Vera + Arev (permissive) | bundled UI font |
+`raw-autotune-gui` as distributed is effectively AGPL-3.0-only; see the GUI
+table in [THIRD_PARTY.md](../THIRD_PARTY.md).
 
 ## Tests
 
 ```sh
-cargo fmt && cargo check && cargo test
+cargo test --release --bin raw-autotune-gui
 ```
 
 The `jobs.rs` worker/encode tests (including a threaded

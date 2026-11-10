@@ -9,12 +9,13 @@
 //! files hands its share of lanes back ([`ThumbLanes`]).
 //!
 //! The batch runs on its own thread, so viewer previews never queue behind
-//! it, and keeps [`batch_thread_count`] files in flight: while one file
+//! it. Non-RAW files keep [`batch_thread_count`] in flight: while one file
 //! sits in the encoder's serial phases, the next is already decoding. RAW
-//! development is serialised process-wide by [`RAW_DEVELOP`] (raw-autotune
-//! already fans out over every core, and two 50 MP develops at once would
-//! double the peak memory), so overlap comes from decode-vs-encode, not
-//! develop-vs-develop.
+//! files then go through [`raw_autotune::run_jobs`] — the same batch the
+//! command line runs, with its memory-planned concurrency, noise pooling and
+//! summary, and the advanced options applied — so a RAW developed here is
+//! the RAW the CLI would write for the same flags. Viewer develops are
+//! serialised among themselves by [`RAW_DEVELOP`].
 //!
 //! Batch events are keyed by path, not by browser row, so the user can
 //! browse other folders while a batch runs.
@@ -32,13 +33,10 @@ use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageEncoder, RgbImage};
 use liminalkit_raster::Bitmap;
 
-use crate::metadata::{self, Metadata};
+use raw_autotune::batch::{BatchEvent, CancelToken};
+use raw_autotune::{InputJob, JxlSettings, OutputFormat, RenderOptions, RunOptions};
 
-/// RAW extensions routed to raw-autotune when autotune is on.
-pub const RAW_EXTENSIONS: &[&str] = &[
-    "arw", "cr2", "cr3", "nef", "nrw", "dng", "raf", "rw2", "rwl", "orf", "pef", "srw", "sr2",
-    "kdc", "mdc", "mos", "iiq", "3fr", "fff", "erf", "mef", "raw",
-];
+use crate::metadata::{self, Metadata};
 
 /// Ordinary raster extensions decoded with the `image` crate.
 pub const RASTER_EXTENSIONS: &[&str] = &[
@@ -108,12 +106,18 @@ pub struct Decoded {
 /// Batch encode settings snapshotted when the job starts.
 #[derive(Debug, Clone)]
 pub struct EncodeConfig {
-    pub jpeg_xl: bool,
+    pub format: OutputFormat,
+    /// JPEG XL: minimum SSIMULACRA2 score (100 = lossless). JPEG: quality.
+    /// TIFF and PNG ignore it.
     pub quality: f32,
+    /// Auto-levels for non-RAW sources. RAW files always develop.
     pub autotune: bool,
     /// Drop EXIF and XMP (capture details, GPS, camera serials). The ICC
     /// profile is colour, not privacy, so it is honoured either way.
     pub strip_metadata: bool,
+    /// Everything RAW development uses: the advanced options, with the
+    /// format, quality and metadata choices above already applied.
+    pub raw: Arc<RunOptions>,
 }
 
 /// One file of a batch and the folder its output goes to.
@@ -126,11 +130,14 @@ pub struct BatchItem {
 /// Requests the UI can send to the preview worker thread.
 #[derive(Debug)]
 pub enum WorkerRequest {
-    /// Decode a large preview (autotune applied when enabled).
+    /// Decode a large preview (autotune applied when enabled). A RAW
+    /// develops with `render` (the current advanced options), or the
+    /// automatic profile when `None`.
     Preview {
         index: usize,
         path: PathBuf,
         autotune: bool,
+        render: Option<Arc<RenderOptions>>,
     },
 }
 
@@ -213,14 +220,15 @@ fn extension_in(path: &Path, list: &[&str]) -> bool {
         .is_some_and(|e| list.contains(&e.to_ascii_lowercase().as_str()))
 }
 
+/// A RAW the developer can decode: the library's own list (Rawler's), so
+/// the browser, the "RAW files only" filter and the batch agree with the
+/// command line about what counts.
 pub fn is_raw(path: &Path) -> bool {
-    extension_in(path, RAW_EXTENSIONS)
+    raw_autotune::is_supported_raw(path)
 }
 
 pub fn is_supported_image(path: &Path) -> bool {
-    extension_in(path, RAW_EXTENSIONS)
-        || extension_in(path, RASTER_EXTENSIONS)
-        || extension_in(path, HEVC_EXTENSIONS)
+    is_raw(path) || extension_in(path, RASTER_EXTENSIONS) || extension_in(path, HEVC_EXTENSIONS)
 }
 
 /// JPEG companions from camera RAW+JPEG mode: a `.jpg`/`.jpeg` whose
@@ -298,8 +306,9 @@ fn is_hidden_folder(path: &Path) -> bool {
 
 /// List `dir`: its supported photos and its visible subfolders. Linked
 /// folders are not listed, so a recursive walk can never loop; linked
-/// files are followed to what they point at.
-pub fn list_folder(dir: &Path) -> FolderListing {
+/// files are followed to what they point at. `raw_only` lists RAW files and
+/// nothing else.
+pub fn list_folder(dir: &Path, raw_only: bool) -> FolderListing {
     let mut listing = FolderListing::default();
     let Ok(entries) = std::fs::read_dir(dir) else {
         return listing;
@@ -315,7 +324,7 @@ pub fn list_folder(dir: &Path) -> FolderListing {
             }
             continue;
         }
-        if !is_supported_image(&path) {
+        if !is_supported_image(&path) || (raw_only && !is_raw(&path)) {
             continue;
         }
         // The listing's own metadata is free on Windows.
@@ -365,12 +374,14 @@ const MAX_TREE_FOLDERS: usize = 20_000;
 const MAX_TREE_PHOTOS: usize = 200_000;
 const MAX_TREE_DEPTH: usize = 32;
 
-/// Walk `root` and every folder below it. `cancel` stops the walk early.
-pub fn scan_tree(root: &Path, cancel: &AtomicBool) -> TreeScan {
+/// Walk `root` and every folder below it. `cancel` stops the walk early;
+/// `raw_only` counts and selects RAW files only.
+pub fn scan_tree(root: &Path, cancel: &AtomicBool, raw_only: bool) -> TreeScan {
     fn walk(
         dir: &Path,
         depth: usize,
         cancel: &AtomicBool,
+        raw_only: bool,
         scan: &mut TreeScan,
         counts: &mut (usize, usize),
     ) -> usize {
@@ -382,7 +393,7 @@ pub fn scan_tree(root: &Path, cancel: &AtomicBool) -> TreeScan {
             return 0;
         }
         counts.0 += 1;
-        let listing = list_folder(dir);
+        let listing = list_folder(dir, raw_only);
         let selectable = listing.selectable();
         counts.1 += selectable.len();
         let mut total = selectable.len();
@@ -393,7 +404,7 @@ pub fn scan_tree(root: &Path, cancel: &AtomicBool) -> TreeScan {
             scan.truncated = true;
         } else {
             for sub in &listing.subfolders {
-                total += walk(sub, depth + 1, cancel, scan, counts);
+                total += walk(sub, depth + 1, cancel, raw_only, scan, counts);
             }
         }
         // A cut-short walk undercounts, so only complete subtrees say
@@ -407,7 +418,7 @@ pub fn scan_tree(root: &Path, cancel: &AtomicBool) -> TreeScan {
         root: root.to_path_buf(),
         ..TreeScan::default()
     };
-    walk(root, 0, cancel, &mut scan, &mut (0, 0));
+    walk(root, 0, cancel, raw_only, &mut scan, &mut (0, 0));
     scan
 }
 
@@ -417,11 +428,12 @@ pub fn spawn_tree_scan(
     root: PathBuf,
     events: Sender<WorkerEvent>,
     cancel: Arc<AtomicBool>,
+    raw_only: bool,
 ) -> Result<(), String> {
     std::thread::Builder::new()
-        .name("jxl-studio-scan".to_owned())
+        .name("raw-autotune-scan".to_owned())
         .spawn(move || {
-            let scan = scan_tree(&root, &cancel);
+            let scan = scan_tree(&root, &cancel, raw_only);
             let _ = events.send(WorkerEvent::TreeScanned(scan));
         })
         .map(drop)
@@ -432,16 +444,22 @@ pub fn spawn_tree_scan(
 
 /// Decode one file to full-resolution, upright RGB8 plus its metadata.
 ///
-/// RAW files go through raw-autotune's deterministic automatic pipeline
-/// (autotune on only); HEIC/HEIF and BPG through still265; everything else
-/// through the `image` crate, with a mild automatic level stretch applied
-/// when `autotune` is on.
+/// RAW files go through raw-autotune's deterministic automatic pipeline;
+/// HEIC/HEIF and BPG through still265; everything else through the `image`
+/// crate, with a mild automatic level stretch applied when `autotune` is on.
 pub fn decode_full(path: &Path, autotune: bool) -> Result<Decoded, String> {
+    decode_full_with(path, autotune, None)
+}
+
+/// [`decode_full`], developing a RAW with `render` instead of the automatic
+/// profile.
+pub fn decode_full_with(
+    path: &Path,
+    autotune: bool,
+    render: Option<&RenderOptions>,
+) -> Result<Decoded, String> {
     if is_raw(path) {
-        if autotune {
-            return develop_raw(path);
-        }
-        return Err("RAW files develop only with autotune on".to_owned());
+        return develop_raw(path, render);
     }
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read file: {e}"))?;
     let mut decoded = decode_bytes(&bytes)?;
@@ -451,8 +469,9 @@ pub fn decode_full(path: &Path, autotune: bool) -> Result<Decoded, String> {
     Ok(decoded)
 }
 
-fn develop_raw(path: &Path) -> Result<Decoded, String> {
-    let options = raw_autotune::api::RenderOptions::automatic();
+fn develop_raw(path: &Path, render: Option<&RenderOptions>) -> Result<Decoded, String> {
+    let mut options = render.cloned().unwrap_or_else(RenderOptions::automatic);
+    options.pixel_format = raw_autotune::api::PixelFormat::Rgb8Srgb;
     let rendered = {
         let _develop = RAW_DEVELOP.lock().unwrap_or_else(PoisonError::into_inner);
         raw_autotune::api::render_file(path, &options)
@@ -751,10 +770,15 @@ pub fn thumbnail(path: &Path) -> Result<DecodedRgb, String> {
 }
 
 /// A viewer image: upright, sRGB, at most [`PREVIEW_SIDE`] on its long edge.
-pub fn preview(path: &Path, autotune: bool) -> Result<DecodedRgb, String> {
+/// A RAW develops with `render`, or the automatic profile when `None`.
+pub fn preview_with(
+    path: &Path,
+    autotune: bool,
+    render: Option<&RenderOptions>,
+) -> Result<DecodedRgb, String> {
     let raw = is_raw(path);
     let decoded = match (raw, autotune) {
-        (true, true) => decode_full(path, true)?,
+        (true, true) => decode_full_with(path, true, render)?,
         // Without the developer, show what the camera embedded.
         (true, false) => raw_preview(&read_file(path)?, PREVIEW_SIDE)
             .map_err(|_| "no embedded preview — enable autotune to develop this RAW".to_owned())?,
@@ -886,64 +910,125 @@ pub fn encode_one(
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("image");
-    let (extension, bytes) = if config.jpeg_xl {
-        // JPEG-XL output is signalled as sRGB (the lossy path accepts
-        // nothing else), so pixels in another colour space — Display P3
-        // phone photos, Adobe RGB camera JPEGs — are converted rather than
-        // mis-tagged.
-        if let Some(icc) = &meta.icc {
-            metadata::convert_to_srgb(&mut image.data, icc);
+    let (extension, bytes) = match config.format {
+        OutputFormat::Jxl => {
+            // JPEG-XL output is signalled as sRGB (the lossy path accepts
+            // nothing else), so pixels in another colour space — Display P3
+            // phone photos, Adobe RGB camera JPEGs — are converted rather
+            // than mis-tagged.
+            if let Some(icc) = &meta.icc {
+                metadata::convert_to_srgb(&mut image.data, icc);
+            }
+            // The library's encoder, so the speed, lossless effort and
+            // fallback set under Advanced apply here too. 8-bit sources stay
+            // 8-bit: widening by 257 and narrowing back is exact.
+            let settings = JxlSettings {
+                quality: config.quality.clamp(1.0, 100.0).round() as u8,
+                bit_depth: 8,
+                ..config.raw.jxl
+            };
+            let exif = meta
+                .exif
+                .as_ref()
+                .filter(|e| keep && metadata::is_tiff_blob(e))
+                .cloned();
+            let wide: Vec<u16> = image.data.iter().map(|&v| u16::from(v) * 257).collect();
+            let mut encoded =
+                raw_autotune::encode_jxl(image.width, image.height, &wide, &settings, exif)
+                    .map_err(|e| format!("{e:#}"))?;
+            if keep && let Some(xmp) = &meta.xmp {
+                metadata::append_jxl_xmp(&mut encoded, xmp);
+            }
+            ("jxl", encoded)
         }
-        // jpxl quality is a SSIMULACRA2 minimum score (0..100, 100 routes to
-        // lossless). Refusals surface per-file via the normal error path.
-        let mut encoder = jpxl::Encoder::new()
-            .with_container(true)
-            .with_quality(f64::from(config.quality))
-            .map_err(|e| format!("JXL quality rejected: {e}"))?;
-        if keep && let Some(exif) = meta.exif.as_ref().filter(|e| metadata::is_tiff_blob(e)) {
-            encoder = encoder
-                .with_exif(exif.clone())
-                .map_err(|e| format!("JXL metadata rejected: {e}"))?;
+        OutputFormat::Jpeg => {
+            let quality = config.quality.clamp(1.0, 100.0).round() as u8;
+            let mut buf = Vec::new();
+            let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality);
+            // The pixels stay in the source colour space, so its profile always
+            // travels: stripping metadata must never shift colours.
+            if let Some(icc) = &meta.icc {
+                let _ = encoder.set_icc_profile(icc.clone());
+            }
+            if keep && let Some(exif) = meta.exif.as_ref().filter(|e| e.len() <= MAX_JPEG_EXIF) {
+                let _ = encoder.set_exif_metadata(exif.clone());
+            }
+            encoder
+                .write_image(
+                    &image.data,
+                    image.width,
+                    image.height,
+                    image::ExtendedColorType::Rgb8,
+                )
+                .map_err(|e| format!("JPEG encode failed: {e}"))?;
+            if keep && let Some(xmp) = &meta.xmp {
+                metadata::insert_jpeg_xmp(&mut buf, xmp);
+            }
+            ("jpg", buf)
         }
-        let mut encoded = encoder
-            .encode_rgb8(image.width, image.height, &image.data)
-            .map_err(|e| format!("JXL encode failed: {e}"))?;
-        if keep && let Some(xmp) = &meta.xmp {
-            metadata::append_jxl_xmp(&mut encoded, xmp);
+        OutputFormat::Png => {
+            let mut buf = Vec::new();
+            let mut encoder = image::codecs::png::PngEncoder::new(&mut buf);
+            if let Some(icc) = &meta.icc {
+                let _ = encoder.set_icc_profile(icc.clone());
+            }
+            if keep && let Some(exif) = meta.exif.as_ref().filter(|e| metadata::is_tiff_blob(e)) {
+                let _ = encoder.set_exif_metadata(exif.clone());
+            }
+            encoder
+                .write_image(
+                    &image.data,
+                    image.width,
+                    image.height,
+                    image::ExtendedColorType::Rgb8,
+                )
+                .map_err(|e| format!("PNG encode failed: {e}"))?;
+            ("png", buf)
         }
-        ("jxl", encoded)
-    } else {
-        let quality = config.quality.clamp(1.0, 100.0).round() as u8;
-        let mut buf = Vec::new();
-        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality);
-        // The pixels stay in the source colour space, so its profile always
-        // travels: stripping metadata must never shift colours.
-        if let Some(icc) = &meta.icc {
-            let _ = encoder.set_icc_profile(icc.clone());
+        OutputFormat::Tiff => {
+            // `image`'s TIFF encoder carries the ICC profile but has no EXIF
+            // IFD; RAW sources get the library's full TIFF writer instead.
+            let mut buf = Cursor::new(Vec::new());
+            let mut encoder = image::codecs::tiff::TiffEncoder::new(&mut buf);
+            if let Some(icc) = &meta.icc {
+                let _ = encoder.set_icc_profile(icc.clone());
+            }
+            encoder
+                .write_image(
+                    &image.data,
+                    image.width,
+                    image.height,
+                    image::ExtendedColorType::Rgb8,
+                )
+                .map_err(|e| format!("TIFF encode failed: {e}"))?;
+            ("tif", buf.into_inner())
         }
-        if keep && let Some(exif) = meta.exif.as_ref().filter(|e| e.len() <= MAX_JPEG_EXIF) {
-            let _ = encoder.set_exif_metadata(exif.clone());
-        }
-        encoder
-            .write_image(
-                &image.data,
-                image.width,
-                image.height,
-                image::ExtendedColorType::Rgb8,
-            )
-            .map_err(|e| format!("JPEG encode failed: {e}"))?;
-        if keep && let Some(xmp) = &meta.xmp {
-            metadata::insert_jpeg_xmp(&mut buf, xmp);
-        }
-        ("jpg", buf)
     };
+    let (output, mut file) = claim_output(output_dir, stem, extension)?;
+    if let Err(e) = std::io::Write::write_all(&mut file, &bytes) {
+        drop(file);
+        let _ = std::fs::remove_file(&output);
+        return Err(format!("cannot write output: {e}"));
+    }
+    if keep && let Ok(modified) = std::fs::metadata(source).and_then(|m| m.modified()) {
+        let _ = file.set_modified(modified);
+    }
+    Ok((output, bytes.len() as u64))
+}
+
+/// Claim `<stem>.<extension>` in `output_dir`, or `<stem>-2`, `-3`… when
+/// taken. Two sources can share a stem (`photo.png` beside `photo.jpg`), and
+/// a re-run meets its own output: never silently overwrite, suffix instead.
+/// `create_new` claims the name atomically, so concurrent batch workers
+/// encoding same-stem siblings can never pick the same file.
+fn claim_output(
+    output_dir: &Path,
+    stem: &str,
+    extension: &str,
+) -> Result<(PathBuf, std::fs::File), String> {
     std::fs::create_dir_all(output_dir).map_err(|e| format!("cannot create output dir: {e}"))?;
-    // Two sources can share a stem (`photo.png` beside `photo.jpg`), and a
-    // re-run meets its own output: never silently overwrite, suffix instead.
-    // `create_new` claims the name atomically, so concurrent batch workers
-    // encoding same-stem siblings can never pick the same file.
     let mut n = 1u32;
-    let (output, mut file) = loop {
+    loop {
         let name = if n == 1 {
             format!("{stem}.{extension}")
         } else {
@@ -955,20 +1040,22 @@ pub fn encode_one(
             .create_new(true)
             .open(&candidate)
         {
-            Ok(file) => break (candidate, file),
+            Ok(file) => return Ok((candidate, file)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
             Err(e) => return Err(format!("cannot write output: {e}")),
         }
-    };
-    if let Err(e) = std::io::Write::write_all(&mut file, &bytes) {
-        drop(file);
-        let _ = std::fs::remove_file(&output);
-        return Err(format!("cannot write output: {e}"));
     }
-    if keep && let Ok(modified) = std::fs::metadata(source).and_then(|m| m.modified()) {
+}
+
+/// The source's modification time onto `output`, so photo managers that
+/// sort by file date keep their order.
+fn inherit_mtime(source: &Path, output: &Path) {
+    if let (Ok(modified), Ok(file)) = (
+        std::fs::metadata(source).and_then(|m| m.modified()),
+        std::fs::OpenOptions::new().write(true).open(output),
+    ) {
         let _ = file.set_modified(modified);
     }
-    Ok((output, bytes.len() as u64))
 }
 
 fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
@@ -994,30 +1081,39 @@ fn process_item(item: &BatchItem, config: &EncodeConfig) -> Result<(PathBuf, u64
     Ok((output, input_bytes, output_bytes))
 }
 
-/// Run one batch: up to [`batch_thread_count`] workers pull files from a
-/// shared cursor, each decoding then encoding its file, so one file's
-/// decode overlaps another's encode. The calling thread is one of the
-/// workers, so the batch always progresses even if no extra thread spawns.
+/// Run one batch: non-RAW files first, then RAW files.
+///
+/// Non-RAW: up to [`batch_thread_count`] workers pull files from a shared
+/// cursor, each decoding then encoding its file, so one file's decode
+/// overlaps another's encode. The calling thread is one of the workers, so
+/// the batch always progresses even if no extra thread spawns.
+///
+/// RAW: [`run_raw_batch`] hands them to the library's batch.
+///
 /// Per-file events arrive in completion order; [`WorkerEvent::BatchFinished`]
-/// follows once every worker has joined. `cancel` stops workers from
-/// starting new files; files already in flight finish.
+/// follows once everything has joined. `cancel` stops new files from
+/// starting; files already in flight finish.
 fn run_batch(
     items: &[BatchItem],
     config: &EncodeConfig,
     events: &Sender<WorkerEvent>,
-    cancel: &AtomicBool,
+    cancel: &Arc<AtomicBool>,
     lanes: Option<&ThumbLanes>,
 ) {
+    let (raw_items, other_items): (Vec<&BatchItem>, Vec<&BatchItem>) =
+        items.iter().partition(|item| is_raw(&item.path));
     let next = AtomicUsize::new(0);
-    let workers = batch_thread_count().min(items.len()).max(1);
+    let workers = batch_thread_count().min(other_items.len()).max(1);
     // Thumbnails keep one lane while the batch owns the CPU, so browsing
-    // stays responsive; each worker that runs dry hands its share back.
+    // stays responsive; each worker that runs dry hands its share back
+    // (once the RAW part, which uses every core, is done).
     if let Some(lanes) = lanes {
         lanes.restrict(1);
     }
+    let release = raw_items.is_empty();
     let work = |events: &Sender<WorkerEvent>| {
         while !cancel.load(Ordering::Relaxed) {
-            let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) else {
+            let Some(item) = other_items.get(next.fetch_add(1, Ordering::Relaxed)) else {
                 break;
             };
             let _ = events.send(WorkerEvent::FileStarted {
@@ -1037,28 +1133,137 @@ fn run_batch(
             };
             let _ = events.send(event);
         }
-        if let Some(lanes) = lanes {
+        if release && let Some(lanes) = lanes {
             lanes.release_share(workers);
         }
     };
-    std::thread::scope(|scope| {
-        for n in 1..workers {
-            let events = events.clone();
-            let work = &work;
-            // A worker that fails to spawn just leaves the batch narrower.
-            let _ = std::thread::Builder::new()
-                .name(format!("jxl-studio-batch-{n}"))
-                .spawn_scoped(scope, move || work(&events));
-        }
-        work(events);
-    });
-    let started = next.load(Ordering::Relaxed).min(items.len());
+    if !other_items.is_empty() {
+        std::thread::scope(|scope| {
+            for n in 1..workers {
+                let events = events.clone();
+                let work = &work;
+                // A worker that fails to spawn just leaves the batch narrower.
+                let _ = std::thread::Builder::new()
+                    .name(format!("raw-autotune-batch-{n}"))
+                    .spawn_scoped(scope, move || work(&events));
+            }
+            work(events);
+        });
+    }
+    let started = next.load(Ordering::Relaxed).min(other_items.len());
+    let mut cancelled = other_items.len() - started;
+    cancelled += run_raw_batch(&raw_items, config, events, cancel);
     if let Some(lanes) = lanes {
         lanes.restore();
     }
-    let _ = events.send(WorkerEvent::BatchFinished {
-        cancelled: items.len() - started,
-    });
+    let _ = events.send(WorkerEvent::BatchFinished { cancelled });
+}
+
+/// Develop the RAW files of a batch through [`raw_autotune::run_jobs`].
+/// Returns how many were never started because the batch was cancelled.
+///
+/// Output names are claimed up front exactly as for other files (`stem.ext`,
+/// suffixed when taken), then the library writes into them; a file that
+/// fails or never starts has its claim removed again.
+fn run_raw_batch(
+    items: &[&BatchItem],
+    config: &EncodeConfig,
+    events: &Sender<WorkerEvent>,
+    cancel: &Arc<AtomicBool>,
+) -> usize {
+    if items.is_empty() {
+        return 0;
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return items.len();
+    }
+    let extension = config.format.extension();
+    let mut jobs = Vec::with_capacity(items.len());
+    let mut claims: Vec<Option<PathBuf>> = Vec::with_capacity(items.len());
+    for item in items {
+        let stem = item
+            .path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("image");
+        match claim_output(&item.output_dir, stem, extension) {
+            Ok((output, file)) => {
+                drop(file);
+                jobs.push(InputJob::with_output(&item.path, &output));
+                claims.push(Some(output));
+            }
+            Err(message) => {
+                let _ = events.send(WorkerEvent::FileError {
+                    path: item.path.clone(),
+                    message,
+                });
+                claims.push(None);
+            }
+        }
+    }
+    // `jobs` holds only the claimed items, in order; map back by input path.
+    let claimed: HashSet<PathBuf> = jobs.iter().map(|job| job.input.clone()).collect();
+    if claimed.is_empty() {
+        return 0;
+    }
+    let keep_mtime = !config.strip_metadata;
+    let cancelled = AtomicUsize::new(0);
+    let on_event = |event: BatchEvent<'_>| match event {
+        BatchEvent::FileStarted { input, .. } => {
+            let _ = events.send(WorkerEvent::FileStarted {
+                path: input.to_path_buf(),
+            });
+        }
+        BatchEvent::FileFinished { input, result, .. } => {
+            let event = match result {
+                Ok(report) => {
+                    let output = report.output.clone().unwrap_or_default();
+                    if keep_mtime {
+                        inherit_mtime(input, &output);
+                    }
+                    WorkerEvent::FileDone {
+                        path: input.to_path_buf(),
+                        input_bytes: std::fs::metadata(input).map_or(0, |m| m.len()),
+                        output_bytes: std::fs::metadata(&output).map_or(0, |m| m.len()),
+                        output,
+                    }
+                }
+                Err(error) => WorkerEvent::FileError {
+                    path: input.to_path_buf(),
+                    message: format!("{error:#}"),
+                },
+            };
+            let _ = events.send(event);
+        }
+        BatchEvent::FileCancelled { .. } => {
+            cancelled.fetch_add(1, Ordering::Relaxed);
+        }
+        _ => {}
+    };
+    let outcome = raw_autotune::run_jobs(
+        jobs,
+        &config.raw,
+        &on_event,
+        &CancelToken::from_flag(Arc::clone(cancel)),
+    );
+    // Remove the claims of files that produced nothing: failed, cancelled,
+    // or the whole batch refused (bad options).
+    for claim in claims.iter().flatten() {
+        if std::fs::metadata(claim).is_ok_and(|m| m.len() == 0) {
+            let _ = std::fs::remove_file(claim);
+        }
+    }
+    if let Err(error) = outcome {
+        let message = format!("{error:#}");
+        for path in claimed {
+            let _ = events.send(WorkerEvent::FileError {
+                path,
+                message: message.clone(),
+            });
+        }
+        return 0;
+    }
+    cancelled.into_inner()
 }
 
 /// Start a batch on its own thread. Events go to `events` (the shared
@@ -1072,7 +1277,7 @@ pub fn spawn_batch(
     lanes: Option<ThumbLanes>,
 ) -> Result<JoinHandle<()>, String> {
     std::thread::Builder::new()
-        .name("jxl-studio-batch".to_owned())
+        .name("raw-autotune-batch".to_owned())
         .spawn(move || run_batch(&items, &config, &events, &cancel, lanes.as_ref()))
         .map_err(|e| format!("cannot start the batch: {e}"))
 }
@@ -1257,7 +1462,7 @@ pub fn spawn_thumb_pool(
         // A pool thread that fails to spawn is skipped, not fatal: the pool
         // just runs smaller, and thumbnails still arrive.
         let Ok(handle) = std::thread::Builder::new()
-            .name(format!("jxl-studio-thumb-{n}"))
+            .name(format!("raw-autotune-thumb-{n}"))
             .spawn(move || thumb_thread(&shared, &events))
         else {
             continue;
@@ -1307,8 +1512,9 @@ fn handle_request(request: WorkerRequest, events: &Sender<WorkerEvent>) {
         index,
         path,
         autotune,
+        render,
     } = request;
-    let event = match guarded(|| preview(&path, autotune)) {
+    let event = match guarded(|| preview_with(&path, autotune, render.as_deref())) {
         Ok(image) => WorkerEvent::PreviewDone {
             index,
             image: bitmap_from_decoded(&image),
@@ -1337,7 +1543,7 @@ pub fn spawn_worker() -> (
     let (event_tx, event_rx) = channel::<WorkerEvent>();
     let pool_tx = event_tx.clone();
     let handle = std::thread::Builder::new()
-        .name("jxl-studio-worker".to_owned())
+        .name("raw-autotune-worker".to_owned())
         .spawn(move || {
             while let Ok(mut request) = request_rx.recv() {
                 // A newer preview supersedes the queued ones: stepping
@@ -1369,7 +1575,7 @@ mod tests {
 
     fn scratch_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "jxl-batch-studio-test-{}-{}",
+            "raw-autotune-gui-test-{}-{}",
             std::process::id(),
             tag
         ));
@@ -1379,10 +1585,15 @@ mod tests {
 
     fn config(jpeg_xl: bool, quality: f32, autotune: bool) -> EncodeConfig {
         EncodeConfig {
-            jpeg_xl,
+            format: if jpeg_xl {
+                OutputFormat::Jxl
+            } else {
+                OutputFormat::Jpeg
+            },
             quality,
             autotune,
             strip_metadata: false,
+            raw: Arc::new(RunOptions::default()),
         }
     }
 
@@ -1625,6 +1836,7 @@ mod tests {
             index: 1,
             path: src.clone(),
             autotune: true,
+            render: None,
         })
         .expect("send");
         let mut previews = 0;
@@ -1646,6 +1858,7 @@ mod tests {
             index: 2,
             path: missing,
             autotune: true,
+            render: None,
         })
         .expect("send");
         drop(tx);
@@ -1789,6 +2002,91 @@ mod tests {
         let on_disk = std::fs::read_dir(&out).expect("out dir").count();
         assert_eq!(on_disk, 8, "every output must survive on disk");
         handle.join().expect("batch joins");
+    }
+
+    /// A RAW in a GUI batch goes through the library batch with the
+    /// advanced options, so its output is the CLI's output for the same
+    /// flags, byte for byte. Needs `$RAW_AUTOTUNE_TEST_RAW`.
+    #[test]
+    fn a_raw_in_a_gui_batch_matches_the_library_render_for_the_same_flags() {
+        let Some(raw) = std::env::var_os("RAW_AUTOTUNE_TEST_RAW")
+            .map(PathBuf::from)
+            .filter(|path| path.is_file())
+        else {
+            eprintln!("skipping: set RAW_AUTOTUNE_TEST_RAW to a .dng/.arw");
+            return;
+        };
+        let dir = scratch_dir("raw-batch");
+        let out = dir.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        let args = ["--local-tone", "0.5", "--jxl-bit-depth", "8"].map(String::from);
+        let mut options = (*crate::advanced::resolve_args(&args).expect("valid")).clone();
+        options.format = OutputFormat::Jxl;
+        options.overwrite = true;
+        options.output_dir = out.clone();
+        let config = EncodeConfig {
+            format: OutputFormat::Jxl,
+            quality: 90.0,
+            autotune: true,
+            strip_metadata: false,
+            raw: Arc::new(options.clone()),
+        };
+        let items = vec![
+            BatchItem {
+                path: raw.clone(),
+                output_dir: out.clone(),
+            },
+            BatchItem {
+                path: synthetic_png(&dir, "other.png"),
+                output_dir: out.clone(),
+            },
+        ];
+        let (events, handle) = run_to_finish(items, config);
+        handle.join().expect("batch joins");
+        let gui_output = events
+            .iter()
+            .find_map(|event| match event {
+                WorkerEvent::FileDone { path, output, .. } if *path == raw => Some(output.clone()),
+                WorkerEvent::FileError { path, message } if *path == raw => {
+                    panic!("RAW failed: {message}")
+                }
+                _ => None,
+            })
+            .expect("the RAW finished");
+        assert_eq!(gui_output.extension().and_then(|e| e.to_str()), Some("jxl"));
+        let done = events
+            .iter()
+            .filter(|event| matches!(event, WorkerEvent::FileDone { .. }))
+            .count();
+        assert_eq!(done, 2, "the PNG encodes alongside the RAW");
+
+        let reference = dir.join("reference.jxl");
+        raw_autotune::process_file(
+            &raw,
+            raw_autotune::OutputTarget::File(reference.clone()),
+            &options,
+        )
+        .expect("library render");
+        assert_eq!(
+            std::fs::read(&gui_output).expect("gui output"),
+            std::fs::read(&reference).expect("reference"),
+            "the GUI must write exactly what the library writes"
+        );
+    }
+
+    #[test]
+    fn raw_only_listings_hold_raw_files_only() {
+        let dir = scratch_dir("raw-only");
+        synthetic_png(&dir, "a.png");
+        std::fs::write(dir.join("b.dng"), b"not really a dng").expect("write");
+        let everything = list_folder(&dir, false);
+        let raw_only = list_folder(&dir, true);
+        assert_eq!(everything.photos.len(), 2);
+        assert_eq!(raw_only.photos.len(), 1);
+        assert!(raw_only.photos[0].0.ends_with("b.dng"));
+        let scan = scan_tree(&dir, &AtomicBool::new(false), true);
+        let found: usize = scan.folders.iter().map(|(_, files)| files.len()).sum();
+        assert_eq!(found, 1);
     }
 
     #[test]

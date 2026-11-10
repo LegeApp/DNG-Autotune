@@ -5,7 +5,7 @@ build {
     tool "akr 0.6.5"
     grammar "0.1"
     vocabulary "0.2"
-    source_graph "sha256:e1a9fe949ad2ffe5c3713f2688f203081e4b9698e13a3ac1bb65c63dad4b5be7"
+    source_graph "sha256:0650acce9210ed5fd64bbc73132b71760e5c0a3528b00823748a74ff84f0e42e"
 }
 
 source ".akr/project.akr" {
@@ -19,13 +19,18 @@ source ".akr/records/raw-autotune/assessments.akr" {
 }
 
 source ".akr/records/raw-autotune/decisions.akr" {
-    hash "sha256:3553237c5d9a2fcfd314daf7fa82191e6c9e091d4fad57ea074b52f84a2990d1"
-    records 16
+    hash "sha256:dbad714eacb1ed27de7e50e693679aa7f48076ad5152ccf8b9bc90e120e6728a"
+    records 19
 }
 
 source ".akr/records/raw-autotune/evidence.akr" {
     hash "sha256:dfa7a0283db46551b74c054510e7722d18a75b5bfc22a7645f6b7225efe47b44"
     records 210
+}
+
+source ".akr/records/raw-autotune/milestones.akr" {
+    hash "sha256:674f2b6803e3072f883039373086377735c7ba711af58f5e14c218a7a688f727"
+    records 1
 }
 
 source ".akr/records/raw-autotune/observations.akr" {
@@ -296,6 +301,24 @@ resolution @raw-autotune.evidence.spatial-floor-census-20260827/1 {
     slot resolves
     to @raw-autotune.question.spatial-highlight-floor-not-swept/2
     hash "sha256:896b27135c3a8069e662dcb3b611f66f9f511646ff9aa94b27b7fdc408242226"
+}
+
+resolution @raw-autotune.gui.batch.browse-while-running/1 {
+    slot depends_on
+    to @raw-autotune.gui.fold-in-batch-studio/1
+    hash "sha256:a50bfc47c6ff9daf23ac5e22962104510e4b1f3554e3be65f7014da97098a945"
+}
+
+resolution @raw-autotune.gui.merge/1 {
+    slot depends_on
+    to @raw-autotune.gui.fold-in-batch-studio/1
+    hash "sha256:a50bfc47c6ff9daf23ac5e22962104510e4b1f3554e3be65f7014da97098a945"
+}
+
+resolution @raw-autotune.gui.metadata.preserve-by-default/1 {
+    slot depends_on
+    to @raw-autotune.gui.fold-in-batch-studio/1
+    hash "sha256:a50bfc47c6ff9daf23ac5e22962104510e4b1f3554e3be65f7014da97098a945"
 }
 
 resolution @raw-autotune.observation.bundled-huesatmap-is-unpaired-uninterpolated-and-unchecked/1 {

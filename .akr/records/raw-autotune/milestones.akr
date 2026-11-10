@@ -1,0 +1,60 @@
+akr 0.1
+project raw-autotune
+
+record raw-autotune.gui.merge/1 : milestone {
+    title "One repository: library API, CLI and GUI with JPEG XL output (0.2.0)"
+    state proposed
+    scope [
+        path "CHANGELOG.md",
+        path "Cargo.toml",
+        path "README.md",
+        path "THIRD_PARTY.md",
+        path "docs/gui.md",
+        path "src/**",
+        path "tests/black_box_api.rs",
+        path "tests/output_metadata.rs"
+    ]
+    intent """
+        Merge jxl-batch-studio into raw-autotune with its git history and AKR decisions; add JPEG XL output to the library and CLI; move batch processing into the library with events and cancellation; give the GUI a RAW-only filter, an explicit include-subfolders option and an Advanced pane exposing every CLI option; keep default CLI output byte-identical.
+        """
+    note """
+        Owner request 2026-11-10. No RAW corpus is present on this machine (raw/ absent); verification used the three DNGs from skia's test resources.
+        """
+    acceptance {
+        check clippy-clean {
+            statement """
+                cargo clippy --release --all-targets reports nothing.
+                """
+            method command
+            command "cargo clippy --release --all-targets"
+        }
+        check gui-runs {
+            statement """
+                raw-autotune-gui launches, and a RAW-only batch with an advanced option set writes JPEG XL.
+                """
+            method manual
+        }
+        check history-merged {
+            statement """
+                git log --follow src/bin/raw-autotune-gui/app.rs reaches the studio's first commit b890a63.
+                """
+            method command
+            command "git log --follow --oneline src/bin/raw-autotune-gui/app.rs"
+        }
+        check output-unchanged {
+            statement """
+                Default JPEG, TIFF and PNG renders are byte-identical to the pre-change build when the version string is held equal, and --dry-run summaries match field for field ignoring elapsed_ms.
+                """
+            method command
+        }
+        check tests-pass {
+            statement """
+                cargo test --release passes, including tests/black_box_api.rs with a RAW fixture and the GUI's advanced-pane coverage test.
+                """
+            method command
+            command "cargo test --release"
+        }
+    }
+    depends_on [ @raw-autotune.gui.fold-in-batch-studio ]
+    author "dk"
+}

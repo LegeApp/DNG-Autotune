@@ -90,7 +90,7 @@ use serde::Serialize;
 const ROWS_PER_CHUNK: usize = 64;
 
 /// What to do with a sample that sits below its own black level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SubBlack {
     /// Reproduce `RawImage::apply_scaling` bit for bit, including all four of

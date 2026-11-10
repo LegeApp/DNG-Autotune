@@ -114,7 +114,7 @@ use serde::Serialize;
 pub type Matrix3 = [[f32; 3]; 3];
 
 /// Colour conversion the develop path uses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RawColorPath {
     /// Rawler's `Calibrate`, clipping and all. Kept as the control arm of the
@@ -138,7 +138,7 @@ impl RawColorPath {
 ///
 /// Only the owned path honours this; Rawler's `Calibrate` is hardcoded to sRGB
 /// primaries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkingSpace {
     /// sRGB primaries, D65. The default, and what makes the owned path a
@@ -257,7 +257,11 @@ pub(crate) fn invert3(m: Matrix3) -> Option<Matrix3> {
         let [r0, r1] = others(r);
         let [c0, c1] = others(c);
         let minor = m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0];
-        if (r + c) % 2 == 0 { minor } else { -minor }
+        if (r + c).is_multiple_of(2) {
+            minor
+        } else {
+            -minor
+        }
     };
 
     let determinant: f32 = (0..3).map(|j| m[0][j] * cofactor(0, j)).sum();
@@ -314,7 +318,7 @@ fn pseudo_inverse<const N: usize>(matrix: [[f32; 3]; N]) -> Option<[[f32; N]; 3]
 fn choose_matrix(raw: &RawImage) -> Option<(Illuminant, &Vec<f32>)> {
     let usable = |entry: &(&Illuminant, &Vec<f32>)| {
         let length = entry.1.len();
-        length % 3 == 0 && (3..=4).contains(&(length / 3))
+        length.is_multiple_of(3) && (3..=4).contains(&(length / 3))
     };
 
     if let Some(matrix) = raw.color_matrix.get(&Illuminant::D65).filter(|matrix| {

@@ -166,7 +166,8 @@ const PHOTOMETRIC_CFA: u32 = 32803;
 const PHOTOMETRIC_LINEAR_RAW: u32 = 34892;
 
 /// The `--jobs` argument: a number, or the automatic decision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum JobCount {
     /// Choose from available memory and the size of the largest input.
     Auto,
@@ -604,6 +605,7 @@ mod tests {
         InputJob {
             input: PathBuf::from(path),
             relative: PathBuf::from(path),
+            output: None,
         }
     }
 
@@ -702,6 +704,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn available_memory_is_either_absent_or_plausible() {
         // On the platforms this runs on it must answer, and the answer must be
         // a real quantity rather than a zero from a mis-parsed field.

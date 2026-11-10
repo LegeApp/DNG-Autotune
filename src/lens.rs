@@ -31,7 +31,7 @@ const FLAG_OPTIONAL: u32 = 1;
 const MAX_REASONABLE_GAIN: f64 = 16.0;
 
 /// Source policy for post-demosaic lens correction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LensCorrectionMode {
     /// Apply only standardized correction metadata embedded in the RAW.

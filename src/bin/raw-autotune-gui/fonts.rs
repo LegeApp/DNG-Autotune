@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 
 use liminalkit_text::{Face, FaceId, FontSet};
 
-const DEJAVU_SANS: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
+const DEJAVU_SANS: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSans.ttf");
 
 /// Face id of the bundled UI font within [`font_set`].
 pub const FACE: FaceId = FaceId(0);

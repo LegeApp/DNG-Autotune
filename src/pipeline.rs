@@ -16,7 +16,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::time::Instant;
 
-fn panic_text(payload: Box<dyn Any + Send>) -> String {
+pub(crate) fn panic_text(payload: Box<dyn Any + Send>) -> String {
     if let Some(message) = payload.downcast_ref::<&str>() {
         (*message).to_string()
     } else if let Some(message) = payload.downcast_ref::<String>() {
@@ -1177,21 +1177,23 @@ fn process_job_inner(
             Err(reason) => eprintln!("HUE   {}: not compared, {reason}", job.input.display()),
         }
     }
-    output::save_image_with_metadata(
+    output::save_image_with_settings(
         &paths.image,
         rendered,
         options.format,
         &options.jpeg,
+        &options.jxl,
         exif.as_ref(),
     )?;
 
     if options.emit_baseline && (options.overwrite || !paths.baseline.exists()) {
         let baseline = tone::render_baseline(&linear, working_to_display.as_ref());
-        output::save_image_with_metadata(
+        output::save_image_with_settings(
             &paths.baseline,
             baseline,
             options.format,
             &options.jpeg,
+            &options.jxl,
             exif.as_ref(),
         )?;
     }

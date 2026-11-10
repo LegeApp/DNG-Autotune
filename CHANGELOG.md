@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.2.0 — one repository: library, CLI and GUI, with JPEG XL output
+
+### JXL Batch Studio becomes `raw-autotune-gui`
+
+The studio GUI, which already linked this crate for RAW development, now lives
+here as the `raw-autotune-gui` binary. Its git history is merged in
+(`git log --follow src/bin/raw-autotune-gui/app.rs` reaches its first commit),
+and its two AKR decisions were re-proposed under `raw-autotune.gui.*`. New in
+the merge: *RAW files only*, *Include subfolders*, TIFF/PNG output, and an
+*Advanced options* pane that exposes every CLI flag (generated from the clap
+definition, validated by the CLI's parser; a test fails if a flag is missing).
+RAW files in a GUI batch now run through the library batch with those options,
+so a GUI render equals a CLI render for the same flags; previously the GUI
+always used the automatic profile.
+
+### JPEG XL output
+
+`--format jxl`, with `--jxl-quality` (SSIMULACRA2 floor, default 90; 100 is
+lossless), `--jxl-speed`, `--jxl-lossless-effort`, `--jxl-bit-depth` (16 by
+default) and `--jxl-fallback` (default `best-effort`). Encoded by `jpxl`; EXIF
+in the container's `Exif` box, colour space signalled as sRGB. On the 600x338
+test DNGs, a q90 16-bit file is 45 KB against 86 KB for the default q95 JPEG
+and 1.22 MB for the TIFF; lossless is 772 KB and decodes to exactly the TIFF's
+samples (`tests/black_box_api.rs`).
+
+### A black-box library API
+
+- `process_file`, `run_batch`/`run_jobs` (moved out of `main.rs`, which is now
+  a thin front end), `BatchEvent` progress, `CancelToken` cancellation,
+  `run_options_from_args`, `encode_jxl`, all re-exported at the crate root.
+- `RunOptions` serializes both ways (missing fields default), implements
+  `Default`, and has the single `validate()` the CLI and the in-memory API now
+  share (previously two copies). Messages name the field and the flag.
+- `preset = Vivid` loads its bundled table from every entry point, not only
+  the CLI.
+- `render_file`/`render_file_rgb16` catch decoder panics like the batch did.
+- The model pack is also found through `$RAW_AUTOTUNE_MODELS` and beside the
+  executable.
+- `--recursive` is accepted (the default, now spellable); a cancelled batch's
+  summary carries `cancelled`, omitted when zero.
+
+**Output is unchanged.** Over the three test DNGs, JPEG, TIFF and PNG renders
+are byte-identical to 0.1.19 once the version string in EXIF `Software` is held
+equal, and the `--dry-run` summaries match field for field (ignoring
+`elapsed_ms`). The toolchain moves to Rust 1.97.1 (required by `still265`);
+the lints it adds were fixed or locally allowed without touching behaviour.
+
 ## Unreleased — a standalone front-end
 
 ### Correct cyan/black surrounds around bright lights

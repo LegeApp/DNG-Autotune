@@ -1,8 +1,16 @@
-# raw-autotune 0.1.19
+# raw-autotune 0.2.0
 
-`raw-autotune` is a small Rust command-line RAW developer intended for testing a
-standalone, batch-oriented equivalent of the useful part of a photo editor's
-automatic adjustment workflow.
+`raw-autotune` is a Rust RAW developer intended for testing a standalone,
+batch-oriented equivalent of the useful part of a photo editor's automatic
+adjustment workflow. It comes in three forms over one pipeline:
+
+- **a library** with a small black-box API (`process_file`, `run_batch`,
+  `render_file`) — see [Library API](#library-api);
+- **the `raw-autotune` command**, flags and an interactive wizard;
+- **`raw-autotune-gui`**, a folder browser and batch encoder whose advanced
+  pane exposes every command-line option — see [GUI](#gui).
+
+Output is JPEG, 16-bit TIFF, 16-bit PNG or **JPEG XL** (`--format jxl`).
 
 This is a **workable first version**, not a Lightroom or darktable replacement.
 
@@ -24,8 +32,9 @@ It currently:
    sensor-noise model;
 9. optionally builds a full-resolution, multi-scale local exposure map;
 10. applies a hue-preserving, middle-gray-anchored view transform;
-11. writes 16-bit TIFF/PNG or 8-bit JPEG (the latter through the
-    `jpeg-encoder` crate), with the source EXIF and an sRGB ICC profile;
+11. writes 16-bit TIFF/PNG, 8-bit JPEG (through the `jpeg-encoder` crate) or
+    8/16-bit JPEG XL (through `jpxl`), with the source EXIF and an sRGB ICC
+    profile (JPEG XL signals sRGB in its header instead);
 12. writes one JSON batch summary by default; per-image sidecars remain
     available with `--sidecar`.
 
@@ -48,41 +57,23 @@ sky, snow, stage lighting, sunset, or the intended subject.
 
 ## Build
 
-### Windows
-
-Install a current Rust toolchain with `rustup`, then run:
-
-```bat
-build-release.bat
-```
-
-The executable will be:
-
-```text
-target\release\raw-autotune.exe
-```
-
-The script also creates a redistributable folder and ZIP under `dist\`.
-
-A Visual Studio C++ build environment may be required by Rust's Windows MSVC
-toolchain.
-
-### Linux/macOS
+The build expects these sibling checkouts next to this one, as path
+dependencies: `../Lege-ecosystem` (`lege-gpu`, the ONNX runtime for the
+optional scene models), `../jpegXL-rs` (`jpxl`, the JPEG XL encoder),
+`../liminalkit` (the GUI toolkit) and `../bpg-rs` (`still265`, HEIC/BPG
+decoding in the GUI).
 
 ```bash
-chmod +x build-release.sh
-./build-release.sh
+cargo build --release          # both binaries
+cargo test --release
 ```
 
-Or directly:
+The executables are `target/release/raw-autotune(.exe)` and
+`target/release/raw-autotune-gui(.exe)`. On Windows a Visual Studio C++ build
+environment may be required by Rust's MSVC toolchain.
 
-```bash
-cargo build --release
-cargo test
-```
-
-Rawler 0.7.2 requires Rust 1.89 or newer. The included
-`rust-toolchain.toml` selects Rust 1.89.0.
+Rust 1.97 or newer is required (`still265`; Rawler alone needs 1.89). The
+included `rust-toolchain.toml` selects Rust 1.97.1.
 
 ## Interactive mode
 
@@ -93,11 +84,52 @@ raw-autotune
 ```
 
 It asks only for one or more RAW files/folders and an output directory, then
-starts. The versioned `archive-auto-v6` profile chooses colour, harmonic
+starts. The versioned `archive-auto-v9` profile chooses colour, harmonic
 highlight reconstruction,
 corrections, tone, metadata, JPEG settings and safe concurrency. Passing any
 argument uses the non-interactive CLI, with the same defaults and optional
 expert overrides.
+
+## GUI
+
+```bash
+raw-autotune-gui            # or: cargo run --release --bin raw-autotune-gui
+```
+
+A folder browser with a thumbnail grid, a full-screen viewer and a batch
+encoder. Pick folders in the sidebar (each has a recursive checkbox) or with
+*Source folder…*, choose a format and quality, and encode. RAW files develop
+through exactly the pipeline the command line runs; JPEG, PNG, TIFF, WebP,
+HEIC and BPG sources are encoded too unless *RAW files only* is ticked.
+
+- **RAW files only** — list, select and encode camera RAW files and nothing
+  else.
+- **Include subfolders** — opening a folder selects its whole tree.
+- **Advanced options…** — every `raw-autotune` flag, generated from the CLI's
+  own definition and validated by its parser: preset, bundle, tone, denoise,
+  highlights, colour path, lens correction, JPEG and JPEG XL encoder settings,
+  `--jobs`, `--sidecar`, `--summary` and the rest. RAW files in a batch and RAW
+  previews in the viewer develop with them. Options the main controls already
+  cover (format, quality, output folder, metadata) are listed at the bottom of
+  the pane with where they live.
+
+Outputs are never overwritten: a taken name gets a `-2`, `-3`… suffix. See
+[docs/gui.md](docs/gui.md) for the full tour.
+
+## JPEG XL output
+
+```bash
+raw-autotune photos --format jxl                       # SSIMULACRA2 >= 90, 16-bit
+raw-autotune photos --format jxl --jxl-quality 100     # mathematically lossless
+raw-autotune photos --format jxl --jxl-bit-depth 8 --jxl-speed fast
+```
+
+`--jxl-quality` is a minimum SSIMULACRA2 score, verified by the encoder, not a
+quantizer setting; 100 selects lossless Modular. When a lossy floor cannot be
+verified, `--jxl-fallback` decides: `best-effort` (default) writes the best
+stream found, `lossless` writes lossless instead, `refuse` fails the file.
+`--jxl-lossless-effort 1..9` trades speed for size on the lossless path. EXIF
+travels in the container's `Exif` box; the colour space is signalled as sRGB.
 
 ## First commands
 
@@ -124,7 +156,7 @@ memory the machine reports free and the size of the largest input, and the run
 header says what it chose and why:
 
 ```
-raw-autotune v0.1.19 | 376 file(s) | profile=archive-auto-v6 | preset=auto | concurrent images=5 \
+raw-autotune v0.2.0 | 376 file(s) | profile=archive-auto-v9 | preset=auto | concurrent images=5 \
   (auto: 22.76 GiB available, 2.67 GiB per image at 49.9 MP)
 ```
 
@@ -150,7 +182,51 @@ Analyze without writing files:
 raw-autotune photo.dng --dry-run
 ```
 
-## In-memory library API
+## Library API
+
+Everything an embedder needs is re-exported at the crate root; the modules
+behind it are implementation detail. Every entry point validates its options
+first and returns a decoder panic as an error.
+
+```rust,no_run
+use raw_autotune::{OutputFormat, OutputTarget, RunOptions, process_file};
+
+let mut options = RunOptions::default();      // the unattended archive profile
+options.format = OutputFormat::Jxl;
+options.jxl.quality = 95;
+let report = process_file("DSC0001.ARW", OutputTarget::File("DSC0001.jxl".into()), &options)?;
+# anyhow::Ok(())
+```
+
+Batches get the command line's memory planning, noise pooling and summary,
+plus progress events and cooperative cancellation:
+
+```rust,no_run
+use raw_autotune::{BatchEvent, CancelToken, RunOptions, run_batch};
+
+let options = RunOptions::automatic("developed".into());
+let cancel = CancelToken::new();               // clone it to another thread to cancel
+let outcome = run_batch(&["photos".into()], &options, &|event| {
+    if let BatchEvent::FileFinished { index, total, input, result } = event {
+        println!("{}/{total} {} {}", index + 1, input.display(), if result.is_ok() { "ok" } else { "failed" });
+    }
+}, &cancel)?;
+# anyhow::Ok(())
+```
+
+- `RunOptions` serializes to and from JSON; missing fields take the default,
+  so a preset need only name what it changes. `RunOptions::validate()` names
+  the field and its CLI flag in every message.
+- `run_options_from_args(["--preset", "vivid", "--format", "jxl"])` builds
+  options from command-line flags through the CLI's own parser.
+- `run_jobs` takes explicit `InputJob`s, e.g. `InputJob::with_output(raw, path)`
+  to choose each destination.
+- `encode_jxl` is the JPEG XL encoder the writer uses, for your own pixels.
+- The ONNX model pack is found through `--semantic-model-dir`, then
+  `$RAW_AUTOTUNE_MODELS`, then `models/artifacts` in the working directory,
+  then `models/artifacts` beside the executable.
+
+### In-memory rendering
 
 An embedding crate does not need to invoke the executable or exchange temporary
 files. `api::render_file` returns an owned, self-describing packed RGB buffer
@@ -903,8 +979,7 @@ That distinction matters because each failure belongs to a different subsystem.
   vignetting, and newer `WarpRectilinear2`/fisheye opcode variants;
 - DCP creative hue/saturation maps and camera looks;
 - scene-linear EXR export;
-- GPU processing;
-- GUI.
+- GPU processing.
 
 See `docs/ROADMAP.md`, `docs/KNOWN_LIMITATIONS.md`, and `docs/BUILD_STATUS.md`.
 
@@ -927,5 +1002,11 @@ One clause worth knowing rather than discovering: AGPL §13 requires offering so
 to users who interact with the program *over a network*. This is a local batch CLI,
 so it never triggers, and in practice the licence behaves as GPL-3 here. It would
 start to matter if the program were ever put behind a service.
+
+The GUI binary also links `still265` (GPL-2.0-or-later) and carries
+`places.rs` (GPL-3.0-or-later, from image-viewer); both combine with the AGPL
+under GPLv3 §13, so **`raw-autotune-gui` as distributed is effectively
+AGPL-3.0-only**. The library and the `raw-autotune` command stay
+AGPL-3.0-or-later.
 
 Read `THIRD_PARTY.md` before distributing compiled binaries.

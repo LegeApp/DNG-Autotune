@@ -32,7 +32,7 @@ const KNEE_BINS: usize = 24;
 const KNEE_MIN_VOTES: usize = 100;
 
 /// Highlight estimator selected by the automatic profile or an explicit caller.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HighlightMethod {
     /// Existing post-demosaic, per-pixel estimator.
@@ -1299,9 +1299,8 @@ fn solve_region_direct(
             if let Some(line) = line {
                 let weight = 8.0 * line.r2 / (1.05 - line.r2).max(0.05);
                 diagonal += f64::from(weight);
-                rhs[row] += f64::from(
-                    weight * fit_data(line, current, i).max(grid.floor[i][target]),
-                );
+                rhs[row] +=
+                    f64::from(weight * fit_data(line, current, i).max(grid.floor[i][target]));
             }
             triplets.push(Triplet::new(row, row, diagonal));
         }
@@ -1359,6 +1358,7 @@ fn apply_luminance_domes(
             let floor_luma = grid.floor[i].iter().sum::<f32>() / 3.0;
             let target_luma = (rim + slope * (depth[i] - 1.0).max(0.0)).max(floor_luma);
             let scale = target_luma / old_luma.max(EPSILON);
+            #[allow(clippy::needless_range_loop)]
             for c in 0..3 {
                 current[i][c] = (current[i][c] * scale).max(grid.floor[i][c]);
             }
@@ -1453,8 +1453,7 @@ fn harmonic_prediction(
                         denominator += w;
                     }
                     if let Some(line) = fit {
-                        let data =
-                            fit_data(line, &current, i).max(grid.floor[i][target]);
+                        let data = fit_data(line, &current, i).max(grid.floor[i][target]);
                         // A near-perfect colour line is stronger evidence than
                         // four neighbouring guesses. The denominator softens
                         // rapidly near the R² gate, so weak fits cannot paint an
@@ -2631,6 +2630,7 @@ mod tests {
             spread < 0.1,
             "the neutral fallback still carried clipped chroma: {balanced:?}"
         );
+        #[allow(clippy::needless_range_loop)]
         for c in 0..3 {
             assert!(
                 current[2][c] >= grid.floor[2][c],
@@ -2716,8 +2716,7 @@ mod tests {
     /// Deterministic zero-mean texture in `[-0.5, 0.5)` for the hot-fit
     /// fixtures below.
     fn hot_hash(x: usize, y: usize, salt: u64) -> f32 {
-        let mut h = (x as u64)
-            .wrapping_mul(73856093)
+        let mut h = (x as u64).wrapping_mul(73856093)
             ^ (y as u64).wrapping_mul(19349663)
             ^ salt.wrapping_mul(83492791);
         h ^= h >> 13;
@@ -2734,8 +2733,7 @@ mod tests {
     /// stay below the sensor knee and the clip ramp.
     fn hot_fit_shoulder(gx: usize, gy: usize) -> [f32; 3] {
         const EPSILON_WOBBLE: f32 = 0.08;
-        let gradient =
-            0.15 + 0.55 * (gx + gy) as f32 / 272.0 + 0.1 * hot_hash(gx, gy, 1);
+        let gradient = 0.15 + 0.55 * (gx + gy) as f32 / 272.0 + 0.1 * hot_hash(gx, gy, 1);
         let green = gradient.clamp(0.1, 0.7);
         let wobble = hot_hash(gx, gy, 2);
         let blue = (green + EPSILON_WOBBLE * wobble).clamp(0.05, 0.75);
