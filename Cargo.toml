@@ -39,9 +39,9 @@ liminalkit-windowing = { path = "../liminalkit/crates/liminalkit-windowing" }
 liminalkit-ui = { path = "../liminalkit/crates/liminalkit-ui" }
 liminalkit-raster = { path = "../liminalkit/crates/liminalkit-raster" }
 liminalkit-text = { path = "../liminalkit/crates/liminalkit-text" }
-# Pure-Rust BPG + HEIC/HEIF decoder from bpg-rs, for non-RAW sources in the
+# Pure-Rust BPG + HEIC/HEIF decoder from still265, for non-RAW sources in the
 # GUI. GPL-2.0-or-later; see README.md for the effective licence.
-still265 = { path = "../bpg-rs/crates/still265", features = ["rayon"] }
+still265 = { path = "../still265/crates/still265", features = ["rayon"] }
 # Thumbnail-only JPEG decoding with DCT-domain downscaling.
 jpeg-decoder = { version = "0.3", default-features = false }
 # ICC colour conversion to sRGB for non-RAW sources.

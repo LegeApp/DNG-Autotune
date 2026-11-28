@@ -60,7 +60,7 @@ sky, snow, stage lighting, sunset, or the intended subject.
 The build expects these sibling checkouts next to this one, as path
 dependencies: `../Lege-ecosystem` (`lege-gpu`, the ONNX runtime for the
 optional scene models), `../jpegXL-rs` (`jpxl`, the JPEG XL encoder),
-`../liminalkit` (the GUI toolkit) and `../bpg-rs` (`still265`, HEIC/BPG
+`../liminalkit` (the GUI toolkit) and `../still265` (`still265`, HEIC/BPG
 decoding in the GUI).
 
 ```bash

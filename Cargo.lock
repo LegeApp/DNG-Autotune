@@ -2058,14 +2058,14 @@ dependencies = [
 
 [[package]]
 name = "liminalkit-raster"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "wide 0.7.33",
 ]
 
 [[package]]
 name = "liminalkit-shell"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "arboard",
  "liminalkit-raster",
@@ -2076,14 +2076,14 @@ dependencies = [
 
 [[package]]
 name = "liminalkit-text"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "liminalkit-raster",
 ]
 
 [[package]]
 name = "liminalkit-ui"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "liminalkit-raster",
  "liminalkit-shell",
@@ -2094,7 +2094,7 @@ dependencies = [
 
 [[package]]
 name = "liminalkit-windowing"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "liminalkit-raster",
  "liminalkit-shell",
