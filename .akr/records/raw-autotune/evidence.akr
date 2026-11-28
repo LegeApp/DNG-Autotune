@@ -14,6 +14,19 @@ record raw-autotune.evidence.a-declined-profile-is-an-exact-no-op-20260829/1 : e
         """
 }
 
+record raw-autotune.evidence.absorb-openarc-gates-20261128/1 : evidence {
+    title "The four command gates of the OpenArc merge pass as written, each run on its own"
+    state verified
+    result pass
+    method command
+    observed_at git:8597853574ceacd2074d4b1c2da43d19aa7046ba
+    command "cargo test passthrough; cargo test source_fidelity; cargo test encode_history; cargo test video_probe"
+    summary """
+        Run one at a time in the dev profile on Linux, each exit status read separately, at the commit that holds all four ports: cargo test passthrough ran 5 tests, 0 failed, exit 0; cargo test source_fidelity ran 14, 0 failed, exit 0; cargo test encode_history ran 20, 0 failed, exit 0; cargo test video_probe ran 10, 0 failed, exit 0, with ffmpeg and ffprobe on PATH so the clip test did not skip. The full suite in the same tree, under the debug-release profile: 421 of 422 library, 124 of 125 GUI and every integration target but profile_lens pass; the four failures (harmonic_bench, profile_lens x2, the batch-report byte format) are those the GUI-merge evidence records as predating it, and none is in code this merge touched. cargo clippy --all-targets reports nothing, on Linux and for x86_64-pc-windows-msvc. Not run: the RAW corpus regression gate, because this machine has no raw/ folder; one encode_history test that needs a real RAW returned early for the same reason.
+        """
+    author "Claude"
+}
+
 record raw-autotune.evidence.agpl-license-field-20260827/1 : evidence {
     title "Cargo.toml declares AGPL-3.0-or-later; no reverse JPXL dependency"
     state verified
