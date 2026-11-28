@@ -206,6 +206,7 @@ fn run_jobs_reports_events_and_honours_cancellation() {
                     "finished"
                 }
                 BatchEvent::FileCancelled { .. } => "cancelled",
+                BatchEvent::FileEncodedBefore { .. } => "encoded before",
                 BatchEvent::Message { .. } => return,
             };
             events.lock().unwrap().push(name);

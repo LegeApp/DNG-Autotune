@@ -46,6 +46,7 @@ use raw_autotune::{OutputFormat, RenderOptions};
 
 use crate::advanced::{self, Advanced, Kind, Value};
 use crate::fonts::{FACE, font_set};
+use crate::history_ui::{self, Choice, History, QueuedBatch};
 use crate::jobs::{
     BatchItem, EncodeConfig, FileStamp, ThumbPool, TreeScan, WorkerEvent, WorkerRequest,
     list_folder, paired_raw_jpegs, spawn_batch, spawn_thumb_pool, spawn_tree_scan, spawn_worker,
@@ -419,6 +420,8 @@ struct BatchState {
     working: Vec<PathBuf>,
     /// Selected files skipped as RAW-shadowed JPEG pairs.
     skipped_paired: usize,
+    /// Queued files left out because they were encoded before.
+    skipped_encoded: usize,
     /// Per-file batch state by path, so tiles show it in whichever folder
     /// is open. Cleared when the next batch starts.
     status: HashMap<PathBuf, FileStatus>,
@@ -495,6 +498,15 @@ fn batch_report(batch: &BatchState) -> Vec<(String, Tone)> {
                 Tone::Dim,
             ));
         }
+        if batch.skipped_encoded > 0 {
+            lines.push((
+                format!(
+                    "Nothing to encode: {} file(s) skipped as encoded before",
+                    batch.skipped_encoded
+                ),
+                Tone::Dim,
+            ));
+        }
         return lines;
     }
     let failed = batch.errors.len();
@@ -508,6 +520,12 @@ fn batch_report(batch: &BatchState) -> Vec<(String, Tone)> {
     let mut counts = format!("{} done · {failed} failed", batch.done);
     if batch.skipped_paired > 0 {
         counts.push_str(&format!(" · {} skipped (RAW pair)", batch.skipped_paired));
+    }
+    if batch.skipped_encoded > 0 {
+        counts.push_str(&format!(
+            " · {} skipped (encoded before)",
+            batch.skipped_encoded
+        ));
     }
     if batch.cancelled > 0 {
         counts.push_str(&format!(" · {} cancelled", batch.cancelled));
@@ -615,6 +633,8 @@ enum Pending {
     ToggleFolder(PathBuf),
     /// Clear the selection in every folder.
     ClearSelection,
+    /// The answer to "these files were encoded before".
+    History(Choice),
 }
 
 pub struct StudioApp {
@@ -687,6 +707,8 @@ pub struct StudioApp {
     mirror_folders: bool,
     output_dir: PathBuf,
     batch: BatchState,
+    /// Encode history: checks queued batches, records finished files.
+    history: History,
 
     drives: Vec<Drive>,
     /// Home, Desktop and media folders, resolved once.
@@ -781,6 +803,7 @@ impl StudioApp {
             mirror_folders: true,
             output_dir: default_output_dir(),
             batch: BatchState::default(),
+            history: History::new(),
             drives: mounted_drives(),
             places: user_places(),
             bookmarks: Bookmarks::load(bookmark_file()),
@@ -1084,7 +1107,7 @@ impl StudioApp {
     /// Snapshot the selection — every folder — into a batch and start it on
     /// its own thread. The previous batch's report and tile states clear.
     fn start_batch(&mut self) {
-        if self.batch.running {
+        if self.batch.running || self.history.busy() {
             return;
         }
         // A JPEG whose RAW is in the same batch is skipped — the RAW always
@@ -1127,10 +1150,32 @@ impl StudioApp {
             }
         }
         let skipped_paired = selected.len() - items.len();
+        let queued = QueuedBatch {
+            items,
+            skipped_paired,
+            folders,
+        };
+        // Earlier encodes are looked up (by content, off the UI thread) now
+        // that files are queued; the batch starts once that answers.
+        if queued.items.is_empty() {
+            self.launch_batch(queued, 0);
+        } else if let Err(queued) = self.history.check(queued, self.waker.clone()) {
+            self.launch_batch(queued, 0);
+        }
+    }
+
+    /// Start a queued batch (see [`Self::start_batch`]).
+    fn launch_batch(&mut self, queued: QueuedBatch, skipped_encoded: usize) {
+        let QueuedBatch {
+            items,
+            skipped_paired,
+            folders,
+        } = queued;
         self.batch = BatchState {
             total: items.len(),
             running: !items.is_empty(),
             skipped_paired,
+            skipped_encoded,
             folders,
             status: items
                 .iter()
@@ -1162,6 +1207,7 @@ impl StudioApp {
             strip_metadata: self.strip_metadata,
             raw,
         };
+        self.history.start_recording(config.format, config.quality);
         let cancel = Arc::new(AtomicBool::new(false));
         match spawn_batch(
             items,
@@ -1247,6 +1293,11 @@ impl StudioApp {
                 self.batch.done += 1;
                 self.batch.input_bytes += input_bytes;
                 self.batch.output_bytes += output_bytes;
+                // The history is of encodes: a file copied unchanged was not
+                // encoded, and "encoded before" would be untrue of it.
+                if done_label(note.as_deref()) == "done" {
+                    self.history.record(&path, &output);
+                }
                 self.batch.status.insert(
                     path,
                     FileStatus::Done {
@@ -1352,6 +1403,11 @@ impl StudioApp {
                 self.notice = None;
                 self.selection.clear();
             }
+            Pending::History(choice) => {
+                if let Some((queued, skipped)) = self.history.answer(choice) {
+                    self.launch_batch(queued, skipped);
+                }
+            }
         }
     }
 }
@@ -1422,6 +1478,13 @@ impl PixelApp for StudioApp {
     fn tick(&mut self) {
         while let Ok(event) = self.event_rx.try_recv() {
             self.handle_worker_event(event);
+        }
+        let (ready, note) = self.history.poll();
+        if let Some(note) = note {
+            self.notice = Some(note);
+        }
+        if let Some(queued) = ready {
+            self.launch_batch(queued, 0);
         }
         while let Ok(result) = self.dialog_rx.try_recv() {
             self.dialog_open = false;
@@ -1546,6 +1609,7 @@ impl PixelApp for StudioApp {
                 mirror_folders,
                 output_dir,
                 batch,
+                history,
                 drives,
                 places,
                 bookmarks,
@@ -1630,6 +1694,10 @@ impl PixelApp for StudioApp {
                         advanced_error.as_deref(),
                         tooltip,
                     );
+                } else if history.showing() {
+                    if let Some(choice) = history_ui::draw(&mut ui, browser, history, tooltip) {
+                        pending.push(Pending::History(choice));
+                    }
                 } else {
                     draw_browser(
                         &mut ui,
@@ -2328,7 +2396,7 @@ fn folder_checkbox(ui: &mut Ui, area: Rect, state: FolderCheck, scanning: bool) 
 /// A scrollbar for a manually scrolled region: the wheel scrolls it, and so
 /// does dragging the thumb, with the same press-and-hold idiom as `slider`.
 /// A click on the track jumps the content there; holding and moving drags it.
-fn draw_scrollbar(ui: &mut Ui, area: Rect, scroll: &mut ScrollState, content: i32) {
+pub(crate) fn draw_scrollbar(ui: &mut Ui, area: Rect, scroll: &mut ScrollState, content: i32) {
     let max = ScrollState::max_offset(area.h, content);
     if max <= 0 {
         return;
@@ -3325,7 +3393,7 @@ fn tip_if_truncated(ui: &mut Ui, tooltip: &mut Tooltip, area: Rect, value: &str,
 
 /// Request a tooltip with `value`, wrapped, whenever the cursor is over
 /// `area` — for explanations and details, not just truncated labels.
-fn tip_if_hovered(ui: &mut Ui, tooltip: &mut Tooltip, area: Rect, value: &str) {
+pub(crate) fn tip_if_hovered(ui: &mut Ui, tooltip: &mut Tooltip, area: Rect, value: &str) {
     if area.w > 0 && ui.input.hovering(area) {
         let (style, colour) = (ui.theme.body, ui.theme.text);
         let lines = tip_lines(ui, value, style, colour);
@@ -4534,5 +4602,70 @@ mod tests {
         app.input.cursor_moved(600.0, 400.0);
         app.render(&mut buffer, Scale::ONE);
         assert_eq!(app.cursor_shape(), CursorShape::Default);
+    }
+
+    #[test]
+    fn encode_history_a_queued_batch_waits_for_the_choice_then_skips() {
+        use raw_autotune::history::{EncodeRecord, HistoryStore};
+        let dir = std::env::temp_dir().join(format!(
+            "raw-autotune-gui-app-history-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (seen, new) = (dir.join("seen.png"), dir.join("new.png"));
+        std::fs::write(&seen, b"encoded last week").unwrap();
+        std::fs::write(&new, b"never encoded").unwrap();
+        let database = dir.join("history.sqlite3");
+        let store = HistoryStore::open(&database).unwrap();
+        let id = store.identify(&seen).unwrap();
+        let earlier = dir.join("seen.jxl");
+        store
+            .record(&EncodeRecord::at(
+                &id,
+                &earlier,
+                OutputFormat::Jxl,
+                90,
+                1_793_620_000,
+            ))
+            .unwrap();
+        drop(store);
+
+        let mut app = StudioApp::new();
+        app.history = History::spawn(Some(database));
+        app.output_dir = dir.join("out");
+        app.files = [&seen, &new]
+            .into_iter()
+            .map(|path| entry(&path.to_string_lossy()))
+            .collect();
+        app.select_all();
+        app.start_batch();
+        assert!(
+            !app.batch.running,
+            "nothing starts before the check answers"
+        );
+        assert!(app.history.showing());
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !app.history.asking() {
+            assert!(
+                Instant::now() < deadline,
+                "the history check never answered"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+            app.tick();
+        }
+        // The prompt draws in place of the browser.
+        let mut buffer = WindowBuffer::new(1360, 840);
+        app.render(&mut buffer, Scale::ONE);
+        // A second Encode click while the prompt is up starts nothing.
+        app.start_batch();
+        assert!(!app.batch.running);
+
+        app.apply(Pending::History(Choice::SkipEncoded));
+        assert!(app.batch.running);
+        assert_eq!((app.batch.total, app.batch.skipped_encoded), (1, 1));
+        assert_eq!(app.batch.status.get(&new), Some(&FileStatus::Queued));
+        assert_eq!(app.batch.status.get(&seen), None);
+        assert!(!app.history.showing());
     }
 }

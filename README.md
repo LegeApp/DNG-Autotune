@@ -127,8 +127,11 @@ publish the metadata it was asked to remove.
   cover (format, quality, output folder, metadata) are listed at the bottom of
   the pane with where they live.
 
-Outputs are never overwritten: a taken name gets a `-2`, `-3`… suffix. See
-[docs/gui.md](docs/gui.md) for the full tour.
+Outputs are never overwritten: a taken name gets a `-2`, `-3`… suffix. When
+a batch starts, its files are checked against the [encode
+history](#encode-history); files encoded before are listed with the date and
+output path of the earlier encode, and you choose *Skip these* or *Encode all
+again*. See [docs/gui.md](docs/gui.md) for the full tour.
 
 ## JPEG XL output
 
@@ -946,6 +949,35 @@ The sidecar contains:
 - local-tone parameters and correction statistics, when enabled;
 - output entropy and average-gradient measurements;
 - explicit version limitations.
+
+## Encode history
+
+Every successful encode, from the command line or the GUI, is recorded in a
+per-user SQLite database, keyed by the SHA-256 of the source's bytes, so a
+file that was renamed or moved is still recognised. A later run that meets the
+same content says so:
+
+```text
+NOTE  /photos/renamed.arw encoded before on 2026-11-02, saved to /out/IMG_0412.jxl (JPEG XL, score 90)
+```
+
+```bash
+raw-autotune photos --format jxl --skip-encoded   # skip sources encoded before
+raw-autotune photos --no-history                  # neither read nor write the history
+```
+
+- Where it lives: `encode-history.sqlite3` in the platform data directory —
+  `~/.local/share/raw-autotune/` on Linux, `%APPDATA%\raw-autotune\data\` on
+  Windows, `~/Library/Application Support/raw-autotune/` on macOS — or the
+  file `RAW_AUTOTUNE_HISTORY_DB` names.
+- One current row per content: an encode of the same bytes replaces the
+  earlier row. The row holds the output path, format, quality, UTC date and
+  the raw-autotune version.
+- Unchanged files (same path, size and modification time) are identified from
+  a remembered hash without being read again.
+- `--dry-run` never opens the database. A database that cannot be opened is
+  reported once and the run continues without history. Rendering never reads
+  it, so output does not depend on it. To start afresh, delete the file.
 
 ## Recommended first test
 

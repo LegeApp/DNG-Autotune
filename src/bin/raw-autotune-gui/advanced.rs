@@ -36,6 +36,14 @@ pub const MAIN_CONTROLS: &[(&str, &str)] = &[
     ),
     ("dry_run", "CLI only: it writes no images"),
     ("noise_scan", "CLI only: it writes a profile and no images"),
+    (
+        "no_history",
+        "the GUI always records encodes and asks about earlier ones",
+    ),
+    (
+        "skip_encoded",
+        "asked when a batch starts: skip files encoded before, or encode again",
+    ),
 ];
 
 /// What kind of control an argument gets.

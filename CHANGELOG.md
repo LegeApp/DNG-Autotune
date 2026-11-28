@@ -46,6 +46,42 @@ The `still265` dependency is removed (owner ruling, 2026-11-28), and with it
 HEIC and BPG decoding and the GUI's HEIF/BPG metadata readers: 2 packages and
 their private dependencies leave the lock file, and the GUI binary no longer
 links GPL-2.0-or-later code.
+### Encode history
+
+Ported from OpenArc's per-user tracking table (its archive container and
+archive-mapping tables are not carried over). When a source has been encoded
+before, raw-autotune now says so, with the date and the output path:
+`encoded before on 2026-11-02, saved to D:\Photos\jxl\IMG_0412.jxl (JPEG XL,
+score 90)`.
+
+- `src/history.rs`: a SQLite store (`rusqlite`, SQLite compiled in) with one
+  current row per source SHA-256 — source path, size and mtime, output path,
+  format, quality (JPEG quality or JPEG XL score; TIFF, PNG and JPEG XL 100
+  marked lossless), UTC encode time, tool version. Keyed by content, so a
+  renamed or moved file is still recognised. A second table remembers each
+  path's size, mtime and hash, so an unchanged file is not read again; any
+  change of size or mtime re-hashes it. WAL plus a 5 s busy timeout let the GUI
+  and a CLI run share the database. It lives in the platform data directory
+  (`encode-history.sqlite3`), or wherever `RAW_AUTOTUNE_HISTORY_DB` points.
+- Command line: every successful write is recorded; sources encoded before get
+  a `NOTE` line before anything develops. `--skip-encoded` skips them instead
+  (summary status `skipped`, with the earlier output as `output`);
+  `--no-history` neither reads nor writes the database. `--dry-run` does not
+  open it at all. A database that cannot be opened is reported once and the
+  batch carries on. The lookup runs after `--pool-noise` has pooled every
+  input, so skipping a file never changes how another develops.
+- GUI: starting a batch looks its files up on a history thread; files encoded
+  before are listed in place of the browser, with *Skip these*, *Encode all
+  again* and *Back*. Every file the batch writes, RAW or not, is recorded once
+  with the slider's quality.
+- Library: `RunOptions::history` (never serialized, off by default, so
+  embedders and `run_options_from_args` callers never touch the user's
+  history unasked) and a new `BatchEvent::FileEncodedBefore`.
+
+**Output is unchanged.** Rendering never reads the history; the sidecar and
+summary schemas are untouched (`skipped` is an existing status). The cost is
+one read of each source per new path or changed file: hashing is ~0.1 s per
+64 MB on a SHA-NI host (`sha256sum` here), against seconds to develop one RAW.
 
 ## 0.2.0 — one repository: library, CLI and GUI, with JPEG XL output
 

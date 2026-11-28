@@ -19,7 +19,11 @@ fn run() -> Result<i32> {
     // batch invocation keeps working unchanged.
     let (input_paths, options) = if std::env::args().len() <= 1 {
         match interactive::run()? {
-            Some((inputs, options)) => (inputs, options),
+            // The wizard records encodes as the flag-based command does.
+            Some((inputs, mut options)) => {
+                options.history = raw_autotune::history::HistoryOptions::note();
+                (inputs, options)
+            }
             None => return Ok(0),
         }
     } else {

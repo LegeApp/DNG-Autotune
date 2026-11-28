@@ -464,6 +464,18 @@ pub struct Cli {
     /// chooses a custom path.
     #[arg(long, conflicts_with = "summary")]
     pub no_summary: bool,
+
+    /// Neither read nor write the encode history: the per-user record of
+    /// which sources were encoded before, when and to where. Without it
+    /// every encode is recorded and a source encoded before (under any name
+    /// or path) gets a note. Output is the same either way.
+    #[arg(long, conflicts_with = "skip_encoded")]
+    pub no_history: bool,
+
+    /// Skip sources whose content was encoded before, by this command or
+    /// the GUI, printing the earlier date and output path.
+    #[arg(long)]
+    pub skip_encoded: bool,
 }
 
 impl Cli {
@@ -622,6 +634,17 @@ impl Cli {
             self.lens_correction
         };
 
+        options.history = crate::history::HistoryOptions {
+            mode: if self.no_history {
+                crate::history::HistoryMode::Off
+            } else if self.skip_encoded {
+                crate::history::HistoryMode::Skip
+            } else {
+                crate::history::HistoryMode::Note
+            },
+            database: None,
+        };
+
         options.validate()?;
         Ok((inputs, options, self.highlight_method))
     }
@@ -634,6 +657,11 @@ impl Cli {
 /// `args` excludes the program name and the inputs, e.g.
 /// `["--format", "jxl", "--local-tone", "0.5"]`. Front ends that store
 /// settings as flags (the GUI's advanced pane does) use this.
+///
+/// One difference from the command line: encode history is left off
+/// ([`crate::history::HistoryMode::Off`]), because a front end that wants it
+/// records its own encodes; set `history` on the result to have the batch do
+/// it instead.
 pub fn run_options_from_args<I, T>(args: I) -> Result<RunOptions>
 where
     I: IntoIterator<Item = T>,
@@ -644,7 +672,8 @@ where
         .chain(args.into_iter().map(Into::into))
         .collect::<Vec<std::ffi::OsString>>();
     let cli = Cli::try_parse_from(argv).map_err(|error| anyhow::anyhow!("{error}"))?;
-    let (_, options, _) = cli.into_pipeline_options()?;
+    let (_, mut options, _) = cli.into_pipeline_options()?;
+    options.history = crate::history::HistoryOptions::default();
     Ok(options)
 }
 
@@ -690,6 +719,40 @@ mod tests {
         Cli::try_parse_from(["raw-autotune", ".", "--local-tone", value])
             .unwrap()
             .into_options()
+    }
+
+    #[test]
+    fn encode_history_flags_choose_the_mode_and_front_ends_get_none() {
+        use crate::history::HistoryMode;
+        let mode = |args: &[&str]| {
+            let argv = ["raw-autotune", "."].iter().chain(args).copied();
+            Cli::try_parse_from(argv)
+                .unwrap()
+                .into_options()
+                .unwrap()
+                .1
+                .history
+                .mode
+        };
+        assert_eq!(mode(&[]), HistoryMode::Note);
+        assert_eq!(mode(&["--no-history"]), HistoryMode::Off);
+        assert_eq!(mode(&["--skip-encoded"]), HistoryMode::Skip);
+        assert!(
+            Cli::try_parse_from(["raw-autotune", ".", "--no-history", "--skip-encoded"]).is_err()
+        );
+        // The GUI's route: it records its own encodes.
+        let options = run_options_from_args(["--skip-encoded"]).unwrap();
+        assert_eq!(options.history.mode, HistoryMode::Off);
+        // Never serialized, so presets and sidecars do not change.
+        let json = serde_json::to_string(
+            &Cli::try_parse_from(["raw-autotune", "."])
+                .unwrap()
+                .into_options()
+                .unwrap()
+                .1,
+        )
+        .unwrap();
+        assert!(!json.contains("history"));
     }
 
     #[test]

@@ -5,8 +5,7 @@ build {
     tool "akr 0.8.1"
     grammar "0.1"
     vocabulary "0.3"
-    commit git:52c0aea97a7a674989c536e23245699f3b86c096
-    source_graph "sha256:d6803326be3a8cd53bd880b5e2a1aa1e1eb831c710b9492cf5ab389b3e1b6515"
+    source_graph "sha256:d24fd79232351027c2b2d2e96603aed5688c67c8d7af98154257c64fdbee77eb"
 }
 
 source ".akr/project.akr" {
@@ -25,8 +24,8 @@ source ".akr/records/raw-autotune/decisions.akr" {
 }
 
 source ".akr/records/raw-autotune/evidence.akr" {
-    hash "sha256:b9a4e776042eddeb400c7af991528197fd1bd28b5caa73c9dd515b296f272b5d"
-    records 217
+    hash "sha256:4864b2f902bb7a34c22c6e2663c246039fd7f2b8476d02d326cbe207e0f24125"
+    records 218
 }
 
 source ".akr/records/raw-autotune/milestones.akr" {
@@ -60,7 +59,7 @@ source ".akr/records/raw-autotune/requirements.akr" {
 }
 
 source ".akr/records/raw-autotune/work.akr" {
-    hash "sha256:3cb19b6068967b9ed4efc021f89fcdefbcbdc3e095895f4d7a0bc0c3af5176e8"
+    hash "sha256:b88cce9cd92b6f262e433326fef72cd06d87b6f1b6cd8848f4b822fa367f1bd4"
     records 86
 }
 
@@ -1009,7 +1008,7 @@ resolution @raw-autotune.work.resolve-slice-5-open-questions/2 {
 resolution @raw-autotune.work.retire-openarc/1 {
     slot after
     to @raw-autotune.work.port-encode-history/1
-    hash "sha256:e4e2eb6cdae901e1b74e5d8bbf4690db87011c26d4c5bac24875c68970a734d0"
+    hash "sha256:6ebb378cf465a09d444e5cb1d08820d48ef49dd1af184998a96099ed9d05465b"
 }
 
 resolution @raw-autotune.work.retire-openarc/1 {
@@ -1430,6 +1429,11 @@ seal @raw-autotune.evidence.denoising-performance-and-equivalence-20260906/1 {
 seal @raw-autotune.evidence.determinism-jobs-8-20260905/1 {
     state verified
     hash "sha256:08de567b571d768066cbe145fdb2a2ba50b610e670924ef3554c20e156b8298d"
+}
+
+seal @raw-autotune.evidence.encode-history-tests-20261128/1 {
+    state verified
+    hash "sha256:21afd873019bc92e98cbf3655760ca5fc2f0f5fe27b6746e0bd86bd6483d7895"
 }
 
 seal @raw-autotune.evidence.encoder-hints-api-tests/1 {
@@ -3200,6 +3204,11 @@ seal @raw-autotune.work.phase-4-backlit-scene-lighting-wiring/5 {
 seal @raw-autotune.work.port-c5-illuminant-estimator/1 {
     state completed
     hash "sha256:a74e90486961c74791853c7fcad251d455e6228896f8b06bf14aab708db4ab38"
+}
+
+seal @raw-autotune.work.port-encode-history/1 {
+    state completed
+    hash "sha256:6ebb378cf465a09d444e5cb1d08820d48ef49dd1af184998a96099ed9d05465b"
 }
 
 seal @raw-autotune.work.port-source-fidelity-rules/1 {

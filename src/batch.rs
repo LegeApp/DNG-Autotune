@@ -26,8 +26,9 @@
 //! Every file develops exactly as it would alone: the worker count changes how
 //! many files are in flight, never what any of them renders.
 
+use crate::history::{EncodeRecord, HistoryMode, HistoryStore, SourceId};
 use crate::noiseprofile::{NoiseProfile, NoiseSample};
-use crate::types::{InputJob, ProcessReport, RunOptions};
+use crate::types::{InputJob, OutputFormat, ProcessReport, RunOptions};
 use crate::{files, memory, output, pipeline};
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
@@ -98,6 +99,14 @@ pub enum BatchEvent<'a> {
     },
     /// A file was never started because the batch was cancelled.
     FileCancelled { index: usize, input: &'a Path },
+    /// A file was not developed because its content was encoded before and
+    /// the run skips such files ([`HistoryMode::Skip`]). Counted in
+    /// `BatchSummary::skipped`.
+    FileEncodedBefore {
+        index: usize,
+        input: &'a Path,
+        record: &'a EncodeRecord,
+    },
     /// A human-readable report line: the text the command line prints.
     Message { stream: Stream, text: String },
 }
@@ -209,6 +218,105 @@ where
         results[index] = Some(result);
     }
     results
+}
+
+/// The encode history a batch reads and writes, when it has one.
+struct BatchHistory {
+    store: Mutex<HistoryStore>,
+    /// Per job: its content identity, `None` when the file could not be
+    /// read (the develop then reports why).
+    ids: Vec<Option<SourceId>>,
+    /// Per job: the current earlier encode of its content.
+    priors: Vec<Option<EncodeRecord>>,
+    skip: bool,
+}
+
+/// Open the history `options` asks for and look every job up, or explain
+/// once why there is none. Never fails the batch.
+///
+/// A dry run neither opens nor creates the database: it writes nothing.
+fn open_history(
+    options: &RunOptions,
+    jobs: &[InputJob],
+    on_event: &(dyn Fn(BatchEvent<'_>) + Sync),
+) -> Option<BatchHistory> {
+    if options.history.mode == HistoryMode::Off || options.dry_run {
+        return None;
+    }
+    let unavailable = |why: String| {
+        on_event(BatchEvent::Message {
+            stream: Stream::Stderr,
+            text: format!("note: encode history unavailable, continuing without it: {why}"),
+        });
+    };
+    let Some(path) = options.history.database_path() else {
+        unavailable("no per-user data directory".to_string());
+        return None;
+    };
+    let store = match HistoryStore::open(&path) {
+        Ok(store) => store,
+        Err(error) => {
+            unavailable(format!("{error:#}"));
+            return None;
+        }
+    };
+    let inputs: Vec<PathBuf> = jobs.iter().map(|job| job.input.clone()).collect();
+    let ids: Vec<Option<SourceId>> = store
+        .identify_all(&inputs)
+        .into_iter()
+        .map(Result::ok)
+        .collect();
+    let priors: Vec<Option<EncodeRecord>> = ids
+        .iter()
+        .map(|id| {
+            id.as_ref()
+                .and_then(|id| store.find(&id.sha256).ok().flatten())
+        })
+        .collect();
+    let skip = options.history.mode == HistoryMode::Skip;
+    let found = priors.iter().flatten().count();
+    if found > 0 {
+        on_event(BatchEvent::Message {
+            stream: Stream::Stdout,
+            text: format!(
+                "history: {found} of {} source(s) encoded before{}",
+                jobs.len(),
+                if skip { ", skipping them" } else { "" }
+            ),
+        });
+    }
+    // In job order, before anything develops, so the notes read the same
+    // however the workers are scheduled. Skipped files are listed as they
+    // are reported, with the other results.
+    if !skip {
+        for (job, prior) in jobs.iter().zip(&priors) {
+            if let Some(prior) = prior {
+                on_event(BatchEvent::Message {
+                    stream: Stream::Stdout,
+                    text: format!(
+                        "NOTE  {} {}",
+                        job.input.display(),
+                        crate::history::describe(prior)
+                    ),
+                });
+            }
+        }
+    }
+    Some(BatchHistory {
+        store: Mutex::new(store),
+        ids,
+        priors,
+        skip,
+    })
+}
+
+/// The quality a job's output was encoded at, as the history records it.
+fn encoded_quality(options: &RunOptions) -> u8 {
+    match options.format {
+        OutputFormat::Jpeg => options.jpeg.quality,
+        OutputFormat::Jxl => options.jxl.quality,
+        OutputFormat::Tiff | OutputFormat::Png => 100,
+    }
 }
 
 /// Decode each input far enough to fit its noise model, and pool the results.
@@ -358,22 +466,60 @@ pub fn run_jobs(
         None => None,
     };
 
+    // After the noise profile, which pools every input: skipping a file
+    // never changes how the others develop.
+    let history = open_history(options, &jobs, on_event);
+
     let total = jobs.len();
+    // `None` inside: skipped because its content was encoded before.
     let results = run_over_jobs(&jobs, plan.workers, cancel, |index| {
         let input = jobs[index].input.as_path();
+        if let Some(history) = &history
+            && history.skip
+            && let Some(record) = &history.priors[index]
+        {
+            on_event(BatchEvent::FileEncodedBefore {
+                index,
+                input,
+                record,
+            });
+            return None;
+        }
         on_event(BatchEvent::FileStarted {
             index,
             total,
             input,
         });
         let result = pipeline::process_job(&jobs[index], options, profile.as_ref());
+        if let (Some(history), Ok(report)) = (&history, &result)
+            && !report.skipped
+            && !report.dry_run
+            && let Some(output) = &report.output
+            && let Some(id) = &history.ids[index]
+        {
+            let record = EncodeRecord::new(id, output, options.format, encoded_quality(options));
+            let recorded = history
+                .store
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .record(&record);
+            if let Err(error) = recorded {
+                on_event(BatchEvent::Message {
+                    stream: Stream::Stderr,
+                    text: format!(
+                        "note: {} was not recorded in the encode history: {error:#}",
+                        input.display()
+                    ),
+                });
+            }
+        }
         on_event(BatchEvent::FileFinished {
             index,
             total,
             input,
             result: result.as_ref(),
         });
-        result
+        Some(result)
     });
     for (index, (job, result)) in jobs.iter().zip(&results).enumerate() {
         if result.is_none() {
@@ -430,10 +576,30 @@ pub fn run_jobs(
     let mut hue_sat_skipped = 0_usize;
     let mut nondeterministic_illuminant_files = 0_usize;
 
-    for (job, result) in jobs.iter().zip(results) {
+    for (index, (job, result)) in jobs.iter().zip(results).enumerate() {
         let Some(result) = result else {
             cancelled += 1;
             entries.push(crate::types::SummaryEntry::cancelled(job));
+            continue;
+        };
+        let Some(result) = result else {
+            // Encoded before, and the run skips those: the row names the
+            // earlier output.
+            let prior = history
+                .as_ref()
+                .and_then(|history| history.priors[index].as_ref());
+            skipped += 1;
+            if let Some(prior) = prior {
+                out!(
+                    "SKIP  {} ({})",
+                    job.input.display(),
+                    crate::history::describe(prior)
+                );
+            }
+            let mut entry = crate::types::SummaryEntry::cancelled(job);
+            entry.status = "skipped";
+            entry.output = prior.map(|prior| prior.output_path.to_string_lossy().into_owned());
+            entries.push(entry);
             continue;
         };
         match result {
@@ -861,4 +1027,227 @@ pub fn run_jobs(
         summary: Some(summary),
         noise_profile: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::{HistoryOptions, describe};
+    use crate::types::OutputFormat;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "raw-autotune-batch-history-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        dir
+    }
+
+    fn options(dir: &Path, mode: HistoryMode) -> RunOptions {
+        let mut options = RunOptions::automatic(dir.join("out"));
+        options.summary_path = None;
+        options.jobs = crate::memory::JobCount::Fixed(1);
+        options.history = HistoryOptions {
+            mode,
+            database: Some(dir.join("history").join("encodes.sqlite3")),
+        };
+        options
+    }
+
+    /// Run a batch, collecting its messages and the encoded-before events.
+    fn run(jobs: Vec<InputJob>, options: &RunOptions) -> (BatchOutcome, Vec<String>, usize) {
+        let messages = Mutex::new(Vec::new());
+        let encoded_before = AtomicUsize::new(0);
+        let outcome = run_jobs(
+            jobs,
+            options,
+            &|event| match event {
+                BatchEvent::Message { text, .. } => messages.lock().unwrap().push(text),
+                BatchEvent::FileEncodedBefore { .. } => {
+                    encoded_before.fetch_add(1, Ordering::Relaxed);
+                }
+                _ => {}
+            },
+            &CancelToken::new(),
+        )
+        .expect("the batch runs");
+        (
+            outcome,
+            messages.into_inner().unwrap(),
+            encoded_before.into_inner(),
+        )
+    }
+
+    /// A file with a RAW extension that no decoder accepts. The content
+    /// carries the name: history is keyed by content.
+    fn junk_raw(dir: &Path, name: &str) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("not a raw file: {name}")).unwrap();
+        path
+    }
+
+    fn record_prior(options: &RunOptions, source: &Path, output: &Path) -> EncodeRecord {
+        let store = HistoryStore::open(options.history.database.as_ref().unwrap()).unwrap();
+        let id = store.identify(source).unwrap();
+        let record = EncodeRecord::at(&id, output, OutputFormat::Jxl, 90, 1_793_620_000);
+        store.record(&record).unwrap();
+        record
+    }
+
+    #[test]
+    fn encode_history_dry_run_neither_opens_nor_writes_the_database() {
+        let dir = scratch("dry-run");
+        let source = junk_raw(&dir, "a.dng");
+        let mut options = options(&dir, HistoryMode::Note);
+        options.dry_run = true;
+        let (outcome, _, _) = run(vec![InputJob::new(&source)], &options);
+        assert_eq!(outcome.summary.unwrap().failed, 1);
+        assert!(!options.history.database.as_ref().unwrap().exists());
+        assert!(!dir.join("history").exists());
+    }
+
+    #[test]
+    fn encode_history_records_nothing_for_a_failed_file_or_with_history_off() {
+        let dir = scratch("failed");
+        let source = junk_raw(&dir, "a.dng");
+        let (outcome, _, _) = run(
+            vec![InputJob::new(&source)],
+            &options(&dir, HistoryMode::Note),
+        );
+        assert_eq!(outcome.summary.unwrap().failed, 1);
+        let database = options(&dir, HistoryMode::Note).history.database.unwrap();
+        assert!(HistoryStore::open(&database).unwrap().is_empty().unwrap());
+
+        let off = scratch("off");
+        let source = junk_raw(&off, "a.dng");
+        run(
+            vec![InputJob::new(&source)],
+            &options(&off, HistoryMode::Off),
+        );
+        assert!(!off.join("history").exists());
+    }
+
+    #[test]
+    fn encode_history_notes_a_renamed_source_and_still_develops_it() {
+        let dir = scratch("note");
+        let original = junk_raw(&dir, "IMG_0412.ARW");
+        let options = options(&dir, HistoryMode::Note);
+        let prior = record_prior(&options, &original, &dir.join("IMG_0412.jxl"));
+        let renamed = dir.join("renamed.arw");
+        std::fs::rename(&original, &renamed).unwrap();
+
+        let (outcome, messages, encoded_before) = run(vec![InputJob::new(&renamed)], &options);
+        assert_eq!(encoded_before, 0);
+        // Noted, not skipped: the develop ran (and failed on the junk).
+        assert_eq!(outcome.summary.unwrap().failed, 1);
+        let note = format!("NOTE  {} {}", renamed.display(), describe(&prior));
+        assert!(messages.contains(&note), "{messages:#?}");
+        assert!(note.contains("encoded before on 2026-11-02, saved to "));
+        assert!(
+            messages
+                .iter()
+                .any(|m| m == "history: 1 of 1 source(s) encoded before")
+        );
+    }
+
+    #[test]
+    fn encode_history_skip_encoded_skips_by_content_and_reports_the_earlier_output() {
+        let dir = scratch("skip");
+        let moved_dir = dir.join("moved");
+        std::fs::create_dir_all(&moved_dir).unwrap();
+        let original = junk_raw(&dir, "IMG_0412.ARW");
+        let options = options(&dir, HistoryMode::Skip);
+        let output = dir.join("IMG_0412.jxl");
+        let prior = record_prior(&options, &original, &output);
+        let moved = moved_dir.join("IMG_0412.ARW");
+        std::fs::rename(&original, &moved).unwrap();
+        let fresh = junk_raw(&dir, "fresh.dng");
+
+        let (outcome, messages, encoded_before) =
+            run(vec![InputJob::new(&moved), InputJob::new(&fresh)], &options);
+        assert_eq!(encoded_before, 1);
+        let summary = outcome.summary.unwrap();
+        assert_eq!((summary.skipped, summary.failed), (1, 1));
+        assert_eq!(summary.files[0].status, "skipped");
+        assert_eq!(
+            summary.files[0].output.as_deref(),
+            Some(&*prior.output_path.to_string_lossy())
+        );
+        assert_eq!(summary.files[1].status, "failed");
+        assert!(messages.contains(&format!("SKIP  {} ({})", moved.display(), describe(&prior))));
+    }
+
+    #[test]
+    fn encode_history_an_unopenable_database_degrades_with_one_note() {
+        let dir = scratch("unopenable");
+        let source = junk_raw(&dir, "a.dng");
+        let blocker = dir.join("blocker");
+        std::fs::write(&blocker, b"a file, not a folder").unwrap();
+        let mut options = options(&dir, HistoryMode::Skip);
+        options.history.database = Some(blocker.join("encodes.sqlite3"));
+        let (outcome, messages, _) = run(vec![InputJob::new(&source)], &options);
+        assert_eq!(outcome.summary.unwrap().failed, 1);
+        let notes = messages
+            .iter()
+            .filter(|m| m.starts_with("note: encode history unavailable"))
+            .count();
+        assert_eq!(notes, 1, "{messages:#?}");
+    }
+
+    fn find_raw() -> Option<PathBuf> {
+        if let Some(path) = std::env::var_os("RAW_AUTOTUNE_TEST_RAW").map(PathBuf::from) {
+            return path.is_file().then_some(path);
+        }
+        let mut found: Vec<PathBuf> =
+            walkdir::WalkDir::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("raw"))
+                .into_iter()
+                .flatten()
+                .map(|entry| entry.into_path())
+                .filter(|path| crate::files::is_supported_raw(path))
+                .collect();
+        found.sort();
+        found.into_iter().next()
+    }
+
+    /// End to end on a real camera file: encode, rename, queue again.
+    #[test]
+    fn encode_history_records_a_real_encode_and_recognises_it_renamed() {
+        let Some(raw) = find_raw() else {
+            eprintln!("skipped: no RAW file (set RAW_AUTOTUNE_TEST_RAW)");
+            return;
+        };
+        let dir = scratch("real");
+        let extension = raw.extension().and_then(|e| e.to_str()).unwrap_or("dng");
+        let source = dir.join(format!("capture.{extension}"));
+        std::fs::copy(&raw, &source).unwrap();
+        let mut options = options(&dir, HistoryMode::Note);
+        options.format = OutputFormat::Jpeg;
+        options.jpeg.quality = 80;
+        let (outcome, _, _) = run(vec![InputJob::new(&source)], &options);
+        let summary = outcome.summary.unwrap();
+        assert_eq!(summary.completed, 1);
+        let output = PathBuf::from(summary.files[0].output.clone().unwrap());
+
+        let store = HistoryStore::open(options.history.database.as_ref().unwrap()).unwrap();
+        let (_, prior) = store.find_path(&source).unwrap();
+        let prior = prior.expect("recorded");
+        assert_eq!(prior.output_path, std::path::absolute(&output).unwrap());
+        assert_eq!((prior.format.as_str(), prior.quality), ("jpeg", Some(80)));
+        drop(store);
+
+        let renamed = dir.join(format!("renamed.{extension}"));
+        std::fs::rename(&source, &renamed).unwrap();
+        options.history.mode = HistoryMode::Skip;
+        let (outcome, messages, encoded_before) = run(vec![InputJob::new(&renamed)], &options);
+        assert_eq!(encoded_before, 1);
+        assert_eq!(outcome.summary.unwrap().skipped, 1);
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.starts_with("SKIP  ") && m.contains("encoded before on ")),
+            "{messages:#?}"
+        );
+    }
 }

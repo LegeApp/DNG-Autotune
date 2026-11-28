@@ -545,6 +545,19 @@ record raw-autotune.evidence.determinism-jobs-8-20260905/1 : evidence {
         """
 }
 
+record raw-autotune.evidence.encode-history-tests-20261128/1 : evidence {
+    title "20 of 20 encode_history tests pass in the merged tree"
+    state verified
+    result pass
+    method command
+    observed_at git:64a8b6ca5263b723d65fe4c5eda002d4c7fdf570
+    command "cargo test --profile debug-release -- encode_history"
+    summary """
+        20 of 20 passed on Linux in the tree that also holds the fidelity port: 15 library tests (store round trip; a file encoded, then renamed and moved, recognised with the earlier date and output path; the path, size and mtime shortcut avoiding a re-hash and invalidated by a content change; an unopenable database degrading without failing the batch; --dry-run writing no rows and creating no file; date formatting from a hand-written civil-from-days) and 5 GUI tests (the skip or encode-again decision as a pure function, the history thread end to end against a temporary database, and start_batch waiting for the answer then launching with the skipped files removed). Not exercised: the prompt was never clicked in a window, and the one test that encodes a real RAW returned early because this machine has none.
+        """
+    author "Claude"
+}
+
 record raw-autotune.evidence.encoder-hints-api-tests/1 : evidence {
     title "Encoder hints API and report tests"
     state verified

@@ -73,6 +73,17 @@ features are disabled; only `std` and `sparse-linalg` are enabled.
 
 Pure-Rust JPEG XL encoder behind `--format jxl` and the GUI's JPEG-XL output.
 
+## rusqlite and SQLite (encode history)
+
+- Project: `rusqlite/rusqlite`, crate `rusqlite` with the `bundled` feature
+- Version selected here: 0.40 (`libsqlite3-sys` 0.38)
+- License declared by the crate: MIT
+- SQLite itself, compiled in by `libsqlite3-sys`: public domain
+
+The per-user encode history (`src/history.rs`) used by the CLI and the GUI.
+`bundled` compiles the SQLite amalgamation into the binary, so no system
+library is needed and none is linked.
+
 ## GUI (`raw-autotune-gui`)
 
 The GUI binary links the following on top of everything above. Its effective
@@ -82,7 +93,7 @@ AGPLv3.
 
 | Component | License | Notes |
 |---|---|---|
-| `src/bin/raw-autotune-gui/{app,jobs,main,fonts,metadata,advanced,source}.rs` | AGPL-3.0-or-later | this project's GUI code (formerly JXL Batch Studio) |
+| `src/bin/raw-autotune-gui/{app,jobs,main,fonts,metadata,advanced,source,history_ui}.rs` | AGPL-3.0-or-later | this project's GUI code (formerly JXL Batch Studio) |
 | `src/bin/raw-autotune-gui/places.rs` | GPL-3.0-or-later | copied verbatim from `image-viewer/src/places.rs` |
 | `liminalkit-shell`, `-windowing`, `-ui`, `-raster`, `-text` (path deps) | MIT OR Apache-2.0 | immediate-mode GUI toolkit, software rendering |
 | `jpeg-decoder 0.3` | MIT OR Apache-2.0 | DCT-scaled thumbnail decoding |

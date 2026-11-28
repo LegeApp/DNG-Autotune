@@ -1276,7 +1276,7 @@ record raw-autotune.work.port-c5-illuminant-estimator/1 : work {
 
 record raw-autotune.work.port-encode-history/1 : work {
     title "Port OpenArc's encode history so a re-queued file reports when and where it was encoded before"
-    state proposed
+    state completed
     scope [ path "src/batch.rs", path "src/bin/raw-autotune-gui/**" ]
     intent """
         When a source has been encoded before, the owner wants to be told so, with the date and the output path, for example "encoded before on 2026-11-02, saved to D:\Photos\jxl\IMG_0412.jxl". OpenArc kept this in a per-user SQLite table keyed by the source's SHA-256 (one current row per content hash: encode time, output path, mode), but only printed a duplicate report. Bring the table over, record every successful GUI and CLI encode, and show prior encodes when files are queued, with the choice to skip or encode again.
@@ -1284,6 +1284,14 @@ record raw-autotune.work.port-encode-history/1 : work {
     note """
         Keyed by content, not path, so a file that was moved or renamed is still recognised. Hashing a 50 MB RAW costs far less than developing it, but it is not free on a full folder listing, so do the lookup when files are queued, not while thumbnails are painted. A path plus size plus mtime shortcut, as OpenArc's backup catalog used, can avoid re-hashing unchanged files. Record the quality score with each encode, since the owner changes it per job.
         """
+    trace [
+        "One current row per content hash, as OpenArc had; older rows are not kept because nothing reads them and an append-only log would grow without bound.",
+        "A second table keyed by path holds size, mtime and hash, so an unchanged file is not read again and the shortcut covers files looked up but never encoded.",
+        "RunOptions.history is off by default and never serialized; only the CLI and the GUI turn it on, so an embedder never touches the user's database unasked.",
+        "The GUI records on its own FileDone events and run_options_from_args forces the library's recording off, so a RAW in a GUI batch is recorded once.",
+        "The CLI lookup runs after --pool-noise has pooled every input, so skipping a file cannot change how another develops; --dry-run never opens the database.",
+        "Files the GUI copies unchanged are not recorded: the history is of encodes, and telling the owner a copied HEIC was encoded before would be untrue."
+    ]
     after [ @raw-autotune.work.port-source-fidelity-rules ]
     implements [ @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge ]
     part_of [ @raw-autotune.milestone.absorb-openarc ]

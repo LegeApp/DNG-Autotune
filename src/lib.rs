@@ -50,6 +50,7 @@ pub mod dngcolor;
 pub mod encoder_hints;
 pub mod files;
 pub mod highlight;
+pub mod history;
 pub mod hotpixels;
 pub mod huesatmap;
 pub mod illuminant;

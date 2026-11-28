@@ -10,6 +10,7 @@
 mod advanced;
 mod app;
 mod fonts;
+mod history_ui;
 mod jobs;
 mod metadata;
 mod places;

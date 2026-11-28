@@ -51,6 +51,10 @@ rfd = "=0.17.2"
 sysinfo = { version = "0.37", default-features = false, features = ["disk"] }
 # UserDirs (places, default output folder) + ProjectDirs (bookmarks file).
 directories = "6.0"
+# Encode history (`src/history.rs`): one per-user SQLite table keyed by the
+# source's SHA-256. `bundled` compiles SQLite in, so no system library is
+# needed. MIT.
+rusqlite = { version = "0.40", features = ["bundled"] }
 
 [dev-dependencies]
 # Decode round-trip check: proves `--format jxl` output is conformant.

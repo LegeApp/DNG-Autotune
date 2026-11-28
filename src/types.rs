@@ -574,6 +574,12 @@ pub struct RunOptions {
     /// Blend of the HueSatMap, 0 to 1. Ignored when `hue_sat_map` is `None`.
     /// Zero is an exact no-op even when a table is loaded.
     pub hue_sat_map_strength: f32,
+    /// Encode history: whether a batch reads and writes the per-user record
+    /// of earlier encodes ([`crate::history`]). Off by default and never
+    /// serialized; the command line turns it on. Nothing rendered depends on
+    /// it.
+    #[serde(skip)]
+    pub history: crate::history::HistoryOptions,
 }
 
 impl Default for RunOptions {
@@ -864,6 +870,7 @@ impl RunOptions {
             lens_correction: crate::lens::LensCorrectionMode::Embedded,
             hue_sat_map: None,
             hue_sat_map_strength: 0.0,
+            history: crate::history::HistoryOptions::default(),
         }
     }
 }
