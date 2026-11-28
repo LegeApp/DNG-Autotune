@@ -133,7 +133,7 @@ record raw-autotune.observation.gui-narrows-non-raw-sources/1 : observation {
 
 record raw-autotune.observation.gui-narrows-non-raw-sources/2 : observation {
     title "The GUI narrowed every non-RAW source to 8-bit sRGB RGB until c445fb3; batch encodes now keep depth, gamut and alpha"
-    state verified
+    state superseded
     scope [ path "src/bin/raw-autotune-gui/**" ]
     statement """
         Until c445fb3 the GUI's non-RAW encode path hard-coded bit_depth 8, converted any profiled source to sRGB and decoded to RGB with no alpha, so a 16-bit TIFF lost depth, a Display P3 photo was gamut-clipped and a transparent PNG lost its transparency. That finding is what the fidelity port was scoped from. At c445fb3 it no longer holds: batch files are decoded by source.rs at their own depth and channel count, and 14 source_fidelity tests read the result back with jxl-oxide (16 bits declared, greyscale one channel, alpha returned exactly, Display P3 declared with untouched samples). What remains narrowed on purpose: JPEG output is 8-bit, and the browser's thumbnails and viewer previews still decode to 8-bit sRGB for display.
@@ -143,6 +143,21 @@ record raw-autotune.observation.gui-narrows-non-raw-sources/2 : observation {
     watches [ "src/bin/raw-autotune-gui/source.rs" ]
     confidence high
     supersedes [ @raw-autotune.observation.gui-narrows-non-raw-sources/1 ]
+    author "dk"
+}
+
+record raw-autotune.observation.gui-narrows-non-raw-sources/3 : observation {
+    title "The GUI narrowed every non-RAW source to 8-bit sRGB RGB until c445fb3; batch encodes now keep depth, gamut and alpha"
+    state verified
+    scope [ path "src/bin/raw-autotune-gui/**" ]
+    statement """
+        Until c445fb3 the GUI's non-RAW encode path hard-coded bit_depth 8, converted any profiled source to sRGB and decoded to RGB with no alpha, so a 16-bit TIFF or 10-bit HEIC lost depth, a Display P3 photo was gamut-clipped and a transparent PNG lost its transparency. That finding is what the fidelity port was scoped from. At 975f3e8 it no longer holds: batch files are decoded by source.rs at their own depth and channel count, HEIC and BPG included, and 17 source_fidelity tests read the result back with jxl-oxide (16 bits declared for a 16-bit TIFF, 10 for a 10-bit HEIC, greyscale one channel, alpha returned exactly, Display P3 declared with untouched samples). What remains narrowed on purpose: JPEG output is 8-bit, and the browser's thumbnails and viewer previews still decode to 8-bit sRGB for display.
+        """
+    observed_at git:975f3e8549113e0aa6b9fe644100a639a4e09e2b
+    method command
+    watches [ "src/bin/raw-autotune-gui/source.rs" ]
+    confidence high
+    supersedes [ @raw-autotune.observation.gui-narrows-non-raw-sources/2 ]
     author "dk"
 }
 
@@ -191,7 +206,7 @@ record raw-autotune.observation.night-invisible-in-fixed-tone-proxy/1 : observat
 
 record raw-autotune.observation.openarc-fixed-rate-jxl-made-sizes-uniform/1 : observation {
     title "OpenArc found fixed bits-per-pixel JPEG XL targets make same-size images the same file size; only a perceptual floor follows the picture"
-    state verified
+    state superseded
     scope [ path "src/metadata.rs", path "src/types.rs" ]
     statement """
         Carried from OpenArc's ledger on its retirement (openarc.observation.fixed-bpp-causes-uniform-same-dimension-jxl-20260821 and openarc.observation.perceptual-score-replaces-fixed-bpp-20260826). OpenArc's first JPEG XL port asked jpxl for a bits-per-pixel ceiling, and every image of the same dimensions came out at nearly the same size whatever it showed: a flat sky and a forest canopy both got 1.5 bpp, too many bits for one and too few for the other. Switching to a minimum SSIMULACRA2 score made the rate follow scene complexity again, as the fixed-QP BPG path had. raw-autotune only ever asks jpxl for a score (jxl_encoder in src/metadata.rs calls with_quality and nothing rate-based, and JxlSettings has no rate field), so the defect is not present here; the finding is kept so that a size-target option is not added without knowing what it did there. The sizing study behind the score-50 measurement is in the source library as openarc-jpxl-vs-bpg-archive-sizing.
@@ -203,9 +218,24 @@ record raw-autotune.observation.openarc-fixed-rate-jxl-made-sizes-uniform/1 : ob
     author "Claude"
 }
 
+record raw-autotune.observation.openarc-fixed-rate-jxl-made-sizes-uniform/2 : observation {
+    title "OpenArc found fixed bits-per-pixel JPEG XL targets make same-size images the same file size; only a perceptual floor follows the picture"
+    state verified
+    scope [ path "src/metadata.rs", path "src/types.rs" ]
+    statement """
+        Carried from OpenArc's ledger on its retirement (openarc.observation.fixed-bpp-causes-uniform-same-dimension-jxl-20260821 and openarc.observation.perceptual-score-replaces-fixed-bpp-20260826). OpenArc's first JPEG XL port asked jpxl for a bits-per-pixel ceiling, and every image of the same dimensions came out at nearly the same size whatever it showed: a flat sky and a forest canopy both got 1.5 bpp, too many bits for one and too few for the other. Switching to a minimum SSIMULACRA2 score made the rate follow scene complexity again, as the fixed-QP BPG path had. raw-autotune only ever asks jpxl for a score (jxl_encoder in src/metadata.rs calls with_quality and nothing rate-based, and JxlSettings has no rate field), so the defect is not present here; the finding is kept so that a size-target option is not added without knowing what it did there. The sizing study behind the score-50 measurement is in the source library as openarc-jpxl-vs-bpg-archive-sizing.
+        """
+    observed_at git:975f3e8549113e0aa6b9fe644100a639a4e09e2b
+    method observation
+    watches [ "src/types.rs" ]
+    confidence high
+    supersedes [ @raw-autotune.observation.openarc-fixed-rate-jxl-made-sizes-uniform/1 ]
+    author "Claude"
+}
+
 record raw-autotune.observation.openarc-score-fifty-sizing-carried-over/1 : observation {
     title "OpenArc measured JPEG XL at SSIMULACRA2 50 as about 6x smaller than at 90, at BPG-like sizes"
-    state verified
+    state superseded
     scope [ path "src/cli.rs", path "src/types.rs" ]
     statement """
         Carried from OpenArc's ledger (openarc.observation.jpxl-score-fifty-restores-bpg-size-range-validated-20260918, observed at openarc fae51e7): on a 12-RAW corpus the same jpxl API emitted 4,674,604 bytes total at target 50 versus 28,911,385 at target 90. A 5712x4284 render was 178,980 bytes at measured score 52.7 against 191,889 bytes for the old BPG encode scoring -3.4. raw-autotune's JxlSettings::archive() defaults to quality 90 (src/types.rs), the setting OpenArc found produced multi-megabyte files.
@@ -214,6 +244,21 @@ record raw-autotune.observation.openarc-score-fifty-sizing-carried-over/1 : obse
     method instrumented
     watches [ "src/types.rs" ]
     confidence medium
+    author "dk"
+}
+
+record raw-autotune.observation.openarc-score-fifty-sizing-carried-over/2 : observation {
+    title "OpenArc measured JPEG XL at SSIMULACRA2 50 as about 6x smaller than at 90, at BPG-like sizes"
+    state verified
+    scope [ path "src/cli.rs", path "src/types.rs" ]
+    statement """
+        Carried from OpenArc's ledger (openarc.observation.jpxl-score-fifty-restores-bpg-size-range-validated-20260918, observed at openarc fae51e7): on a 12-RAW corpus the same jpxl API emitted 4,674,604 bytes total at target 50 versus 28,911,385 at target 90. A 5712x4284 render was 178,980 bytes at measured score 52.7 against 191,889 bytes for the old BPG encode scoring -3.4. raw-autotune's JxlSettings::archive() defaults to quality 90 (src/types.rs), the setting OpenArc found produced multi-megabyte files.
+        """
+    observed_at git:975f3e8549113e0aa6b9fe644100a639a4e09e2b
+    method instrumented
+    watches [ "src/types.rs" ]
+    confidence medium
+    supersedes [ @raw-autotune.observation.openarc-score-fifty-sizing-carried-over/1 ]
     author "dk"
 }
 
