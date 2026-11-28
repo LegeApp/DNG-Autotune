@@ -7,7 +7,7 @@
 
 What should not be trusted without re-checking: records the build flagged `stale` or `at_risk`. Neither flag means a record is wrong (D-003); both mean look at it. This view is generated on every successful build, including one that exits 0 with a long queue (D-024). An empty file on an active project is more often a sign the `watches` globs are wrong than a sign the knowledge is perfect.
 
-## Stale (2)
+## Stale (3)
 
 ### Spatial-highlight false colour remains fixed; the profile-calibration change does not reach it
 
@@ -21,6 +21,16 @@ What should not be trusted without re-checking: records the build flagged `stale
 
 **Cause** — `watches "src/huesatmap.rs"` was matched by `3a6b41de`, which touched `src/huesatmap.rs`.
 
-## At risk (0)
+### The GUI narrowed every non-RAW source to 8-bit sRGB RGB until c445fb3; batch encodes now keep depth, gamut and alpha
 
-_(none)_
+`verified` · `@raw-autotune.observation.gui-narrows-non-raw-sources/2` · observation · **stale** · [The GUI narrowed every non-RAW source to 8-bit sRGB RGB until c445fb3; batch encodes now keep depth, gamut and alpha](CURRENT-STATE.md#the-gui-narrowed-every-non-raw-source-to-8-bit-srgb-rgb-until-c445fb3-batch-encodes-now-keep-depth-gamut-and-alpha)
+
+**Cause** — `watches "src/bin/raw-autotune-gui/source.rs"` was matched by `52c0aea9`, which touched `src/bin/raw-autotune-gui/source.rs`.
+
+## At risk (1)
+
+### raw-autotune hosts the merge; OpenArc contributes fidelity rules, encode history, phone import and the video probe, not its archiver
+
+`proposed` · `@raw-autotune.decision.raw-autotune-hosts-the-openarc-merge/1` · decision · **depth 1** · [raw-autotune hosts the merge; OpenArc contributes fidelity rules, encode history, phone import and the video probe, not its archiver](DECISION-HISTORY.md#revision-1--raw-autotune-hosts-the-merge-openarc-contributes-fidelity-rules-encode-history-phone-import-and-the-video-probe-not-its-archiver)
+
+**Via** `supported_by` → `@raw-autotune.observation.gui-narrows-non-raw-sources/2` (stale: `watches "src/bin/raw-autotune-gui/source.rs"` was matched by `52c0aea9`, which touched `src/bin/raw-autotune-gui/source.rs`.)

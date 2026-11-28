@@ -82,6 +82,8 @@ Until c445fb3 the GUI's non-RAW encode path hard-coded bit_depth 8, converted an
 
 **supersedes** `@raw-autotune.observation.gui-narrows-non-raw-sources/1`
 
+> **Stale** — `watches "src/bin/raw-autotune-gui/source.rs"` was matched by `52c0aea9`, which touched `src/bin/raw-autotune-gui/source.rs`. See [REVIEW-REQUIRED.md](REVIEW-REQUIRED.md#the-gui-narrowed-every-non-raw-source-to-8-bit-srgb-rgb-until-c445fb3-batch-encodes-now-keep-depth-gamut-and-alpha).
+
 ### The JPXL end of the metadata seam is now complete, and the contract it validates is the bare TIFF blob this crate already emits
 
 `verified` · `@raw-autotune.observation.metadata-seam-consumer-side-landed-20260908/1`
