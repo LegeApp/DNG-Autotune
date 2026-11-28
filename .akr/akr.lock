@@ -5,7 +5,7 @@ build {
     tool "akr 0.8.1"
     grammar "0.1"
     vocabulary "0.3"
-    source_graph "sha256:d24fd79232351027c2b2d2e96603aed5688c67c8d7af98154257c64fdbee77eb"
+    source_graph "sha256:9944522b8c984d7c9473f660be511d5df686a9aabbb25fddd2f1c82e2c5fdbd3"
 }
 
 source ".akr/project.akr" {
@@ -24,8 +24,8 @@ source ".akr/records/raw-autotune/decisions.akr" {
 }
 
 source ".akr/records/raw-autotune/evidence.akr" {
-    hash "sha256:4864b2f902bb7a34c22c6e2663c246039fd7f2b8476d02d326cbe207e0f24125"
-    records 218
+    hash "sha256:6f26a63bc05cda3989dbb9a83757e995603bd79d0f45cfaeebd992455ac354d6"
+    records 221
 }
 
 source ".akr/records/raw-autotune/milestones.akr" {
@@ -59,7 +59,7 @@ source ".akr/records/raw-autotune/requirements.akr" {
 }
 
 source ".akr/records/raw-autotune/work.akr" {
-    hash "sha256:b88cce9cd92b6f262e433326fef72cd06d87b6f1b6cd8848f4b822fa367f1bd4"
+    hash "sha256:a71defb5545ddcf22c50c966d3f56ff96a59c6fdf3ba3b27bce5c3373e1a80b2"
     records 86
 }
 
@@ -666,7 +666,7 @@ resolution @raw-autotune.question.unfitted-partial-cell-floor/2 {
 resolution @raw-autotune.question.video-encoding/1 {
     slot depends_on
     to @raw-autotune.work.port-video-probe/1
-    hash "sha256:ed8eca3f446723f09a61fd881fbb3580c8537d92b85b885598fea3d8e9db100c"
+    hash "sha256:d886ca0d1affd2c7089f3d7007823a1582b55b278dcfdfc06c1a915bdf03a474"
 }
 
 resolution @raw-autotune.question.video-encoding/1 {
@@ -678,7 +678,7 @@ resolution @raw-autotune.question.video-encoding/1 {
 resolution @raw-autotune.question.video-encoding/2 {
     slot depends_on
     to @raw-autotune.work.port-video-probe/1
-    hash "sha256:ed8eca3f446723f09a61fd881fbb3580c8537d92b85b885598fea3d8e9db100c"
+    hash "sha256:d886ca0d1affd2c7089f3d7007823a1582b55b278dcfdfc06c1a915bdf03a474"
 }
 
 resolution @raw-autotune.question.video-encoding/2 {
@@ -1014,13 +1014,13 @@ resolution @raw-autotune.work.retire-openarc/1 {
 resolution @raw-autotune.work.retire-openarc/1 {
     slot after
     to @raw-autotune.work.port-phone-import/1
-    hash "sha256:526b7e123abe183c61eb49c27714299534a23d842cbc677053a08753d4fde97c"
+    hash "sha256:31a945e6bbd17f662db758c3e70bdc6a0e52e4ee4382c0d621f7343d4922c873"
 }
 
 resolution @raw-autotune.work.retire-openarc/1 {
     slot after
     to @raw-autotune.work.port-video-probe/1
-    hash "sha256:ed8eca3f446723f09a61fd881fbb3580c8537d92b85b885598fea3d8e9db100c"
+    hash "sha256:d886ca0d1affd2c7089f3d7007823a1582b55b278dcfdfc06c1a915bdf03a474"
 }
 
 resolution @raw-autotune.work.retire-openarc/1 {
@@ -1741,6 +1741,11 @@ seal @raw-autotune.evidence.onnx-session-cache-rejected-20260905/1 {
     hash "sha256:65ae5f24db1a2fd097610b0326aebea78986d453e764a26caf8bbc9e429ea05a"
 }
 
+seal @raw-autotune.evidence.openarc-tree-removed-20261128/1 {
+    state verified
+    hash "sha256:64ebed6650a84096109f022ba019f296cfae49347d0d750231848486fe5110b7"
+}
+
 seal @raw-autotune.evidence.pairing-the-profile-removes-the-hue-rotation-20260829/1 {
     state verified
     hash "sha256:2eb6ffc273ac5be7852ce86cb664e484fedfddf1327db2b63e4163c5e525522d"
@@ -1749,6 +1754,11 @@ seal @raw-autotune.evidence.pairing-the-profile-removes-the-hue-rotation-2026082
 seal @raw-autotune.evidence.peak-bytes-per-pixel-resweep-20260905/1 {
     state verified
     hash "sha256:2bbcad6d45ff8c82aeaef74fd041a241ecbde96882297f8c0af7369ebf5d7ce5"
+}
+
+seal @raw-autotune.evidence.phone-import-tests-20261128/1 {
+    state verified
+    hash "sha256:a72a850f13e10ca8e7cd5dffff94daf31ed66e69aa99330f8788e04e76150d24"
 }
 
 seal @raw-autotune.evidence.profile-experiment-regression-gate/1 {
@@ -2284,6 +2294,11 @@ seal @raw-autotune.evidence.transport-area-ramp-20260809/1 {
 seal @raw-autotune.evidence.uncertainty-gate-consolidation/1 {
     state verified
     hash "sha256:cd3b3bde7239b0078fecc86e514e7de911650dcb997cf619dc8b8e62424b5e00"
+}
+
+seal @raw-autotune.evidence.video-probe-tests-20261128/1 {
+    state verified
+    hash "sha256:d92f0e262f0592daf4f9c01a3981c8e2057438134313fa8ba48c0968ca0238a4"
 }
 
 seal @raw-autotune.evidence.vivid-does-not-neutralise-saturated-colour-20260829/1 {
@@ -3211,9 +3226,19 @@ seal @raw-autotune.work.port-encode-history/1 {
     hash "sha256:6ebb378cf465a09d444e5cb1d08820d48ef49dd1af184998a96099ed9d05465b"
 }
 
+seal @raw-autotune.work.port-phone-import/1 {
+    state active
+    hash "sha256:31a945e6bbd17f662db758c3e70bdc6a0e52e4ee4382c0d621f7343d4922c873"
+}
+
 seal @raw-autotune.work.port-source-fidelity-rules/1 {
     state completed
     hash "sha256:506d193e0aab6521fb201c32be5e17c384bba08420e45c37265470a4d9a8ac4c"
+}
+
+seal @raw-autotune.work.port-video-probe/1 {
+    state completed
+    hash "sha256:d886ca0d1affd2c7089f3d7007823a1582b55b278dcfdfc06c1a915bdf03a474"
 }
 
 seal @raw-autotune.work.profiled-purple-sky-experiment/1 {
@@ -3259,6 +3284,11 @@ seal @raw-autotune.work.resolve-slice-5-open-questions/1 {
 seal @raw-autotune.work.resolve-slice-5-open-questions/2 {
     state completed
     hash "sha256:7a2f7fdb5a4c9bdbb42092765271811f48685aee7f2a0ee6598ed51fff70c4c6"
+}
+
+seal @raw-autotune.work.retire-openarc/1 {
+    state active
+    hash "sha256:bdf51b912f645c4ca285e2f873c731afe24793143101ca8ebf53261ad6e158cd"
 }
 
 seal @raw-autotune.work.risks-rollback/1 {

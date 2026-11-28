@@ -1404,6 +1404,18 @@ record raw-autotune.evidence.onnx-session-cache-rejected-20260905/1 : evidence {
         """
 }
 
+record raw-autotune.evidence.openarc-tree-removed-20261128/1 : evidence {
+    title "OpenArc's tree is removed on its work branch; the default branch and the GitHub repository are untouched"
+    state verified
+    result inconclusive
+    method manual
+    observed_at git:adb788f4478d31ae1d7b9ae19928b937b2da908b
+    summary """
+        In liminalism/OpenArc on branch claude/trusting-lovelace-gw844b: commit 4c2b97d abandons the pipeline-sink milestone and the leftover formatting work in OpenArc's own ledger with the reason, and commit 008e8dc removes all 4,631 other tracked files, leaving LICENSE and a README that says where each part went in raw-autotune, how to read an existing .oarc with tar, and that 4c2b97d is the last commit with the full source. Both are pushed. Its score-50 sizing finding is in this ledger as raw-autotune.observation.openarc-score-fifty-sizing-carried-over, and the study behind it is in the source library as openarc-jpxl-vs-bpg-archive-sizing. Inconclusive for the milestone's check because the branch is not merged into OpenArc's default branch and the repository is neither archived nor deleted on GitHub: both are the owner's to do.
+        """
+    author "Claude"
+}
+
 record raw-autotune.evidence.pairing-the-profile-removes-the-hue-rotation-20260829/1 : evidence {
     title "Pairing the HueSatMap with its own ForwardMatrix removes 78% of the blue rotation and 94% of the warm rotation"
     state verified
@@ -1427,6 +1439,19 @@ record raw-autotune.evidence.peak-bytes-per-pixel-resweep-20260905/1 : evidence 
     summary """
         Working tree at 8a6c8f5. 33 frames spanning 10.0-49.9 MP across Sony ARW, Samsung Expert RAW, ProShot and camera Pro mode. Distribution is bimodal: 60.3-60.7 B/px wherever the guided chroma stage engages, 39.5-42.5 where it does not, independent of size and source. Max 60.7 (_DSC1105.ARW). The 0.1.18 fit of the same table was 52.4, so the constant had drifted 8% under. The under-budget is present in the parent commit's binary too and is not caused by the allocation pass.
         """
+}
+
+record raw-autotune.evidence.phone-import-tests-20261128/1 : evidence {
+    title "phone_import tests pass on fake device trees; no phone and no Windows run"
+    state verified
+    result inconclusive
+    method command
+    observed_at git:adb788f4478d31ae1d7b9ae19928b937b2da908b
+    command "cargo test --profile debug-release -- phone_import"
+    summary """
+        The phone_import tests pass on Linux against fake device trees in temporary folders: a first import copies 4 files, a second after adding one copies exactly 1, a file already present is adopted rather than copied again, a different file at the target path is kept and the new one written beside it, and a folder whose manifest belongs to another device is refused. The GUI test places::tests::phone_import_from_the_sidebar_copies_then_reports_the_folder passes. cargo clippy --target x86_64-pc-windows-msvc --all-targets is clean, which type-checks the MTP module and winmtp but links and runs nothing. Inconclusive for the milestone's check: no phone was connected and nothing ran on Windows.
+        """
+    author "Claude"
 }
 
 record raw-autotune.evidence.profile-experiment-regression-gate/1 : evidence {
@@ -2865,6 +2890,19 @@ record raw-autotune.evidence.uncertainty-gate-consolidation/1 : evidence {
     summary """
         localtone::build and build_hdr now consume highlight's per-pixel reconstruction-uncertainty map instead of re-deriving a developed-pixel proxy; default output byte-identical over raw/raw_3rd_batch (58 frames), --hdr 0.5 highlight compression rises 18.5->19.0 / 16.1->18.3 / 20.9->25.8 / 26.8->29.1 / 19.0->18.3 % on _DSC1282/1283/1288/1289/1290 with EV caps and shadow-lift fraction unchanged; 277 lib tests pass.
         """
+}
+
+record raw-autotune.evidence.video-probe-tests-20261128/1 : evidence {
+    title "video_probe tests pass with ffprobe present and with it missing; the CLI report was run by hand both ways"
+    state verified
+    result pass
+    method command
+    observed_at git:adb788f4478d31ae1d7b9ae19928b937b2da908b
+    command "cargo test --profile debug-release -- video_probe"
+    summary """
+        With ffmpeg and ffprobe 7 on PATH: the library's video_probe unit tests and the 3 tests of tests/video_probe.rs pass. The integration test synthesises two 1-second clips and gets efficient for libx264 at 100 kbit/s (0.022 bit/px/frame) and worth re-encoding for MJPEG q2 (1.293), runs the CLI binary, and finds the source folder unchanged. Run by hand on a 640x360 pair: raw-autotune DIR --video-report printed one line per clip with its verdict and the summary '2 video(s): 1 worth re-encoding, 1 efficient, 0 unanalysed', exit 0, and wrote nothing. With PATH emptied it printed 'note: video probe unavailable (could not run ffprobe ...)', reported both clips unanalysed, and still exited 0. No code path spawns ffmpeg; only tests do, to make their clips.
+        """
+    author "Claude"
 }
 
 record raw-autotune.evidence.vivid-does-not-neutralise-saturated-colour-20260829/1 : evidence {

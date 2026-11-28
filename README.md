@@ -127,11 +127,42 @@ publish the metadata it was asked to remove.
   cover (format, quality, output folder, metadata) are listed at the bottom of
   the pane with where they live.
 
+- **PHONES** — connected phones appear in the sidebar beside the drives
+  (Windows: over MTP; Linux: a removable mount with a `DCIM` folder, or a
+  GVFS `mtp:`/`gphoto2:` mount), looked for every few seconds and on
+  *Rescan drives*. Clicking one imports its new photos and videos, off the UI
+  thread, into `<Pictures>/Phone imports/<phone name> (<id>)/` and then
+  browses that folder, whose tree opens under the phone row. A second click
+  copies only what the first did not. See *Phone import* below.
+
 Outputs are never overwritten: a taken name gets a `-2`, `-3`… suffix. When
 a batch starts, its files are checked against the [encode
 history](#encode-history); files encoded before are listed with the date and
 output path of the earlier encode, and you choose *Skip these* or *Encode all
 again*. See [docs/gui.md](docs/gui.md) for the full tour.
+
+### Phone import
+
+The rules (`raw_autotune::phone`, used by the GUI's phone rows):
+
+- Only media folders are read — `DCIM`, `Pictures`, `Picture`, `Camera`,
+  `Videos`, `Video`, `Movies`, at the top of the phone or of one storage
+  volume — and hidden files and folders (`DCIM/.thumbnails`) are skipped.
+  The folder structure is kept under the import folder.
+- `.raw-autotune-phone-import.json` in the import folder records what was
+  imported (path, size, modification time). A file already recorded is not
+  copied again, even if you deleted the local copy; delete the manifest to
+  import everything again.
+- Nothing is overwritten: a local file of a different size at the same path
+  stays, and the phone's file is written beside it as `name (2).ext`. A file
+  edited on the phone is imported that way too; a file renamed on the phone
+  is imported again under its new name. Nothing in the import folder is
+  deleted.
+- The phone is only read, never written to or deleted from. Copies go
+  through a hidden `.partial` file, so an interrupted import leaves no
+  truncated photo.
+
+Windows MTP import has been type-checked but not yet run against a device.
 
 ## JPEG XL output
 
@@ -198,6 +229,32 @@ Analyze without writing files:
 ```bash
 raw-autotune photo.dng --dry-run
 ```
+
+### Videos: which are worth re-encoding
+
+Videos are classified and flagged, never encoded. `--video-report` scans the
+inputs for videos (`mp4 mov avi mkv webm m4v 3gp flv wmv mts m2ts`), measures
+each with `ffprobe`, prints one line per video and a summary, and develops
+nothing and writes nothing else:
+
+```bash
+raw-autotune phone-dump --video-report
+raw-autotune phone-dump --video-report-json videos.json   # also as JSON
+```
+
+```
+efficient         phone-dump/h.mp4 [h264 320x240 0.04 Mbit/s 0.022 bit/px/frame]: moderate bitrate ...
+worth re-encoding phone-dump/m.avi [mjpeg 320x240 2.48 Mbit/s 1.293 bit/px/frame]: high bits per pixel per frame ...
+2 video(s): 1 worth re-encoding, 1 efficient, 0 unanalysed
+```
+
+A video is worth re-encoding above 12 Mbit/s, above 0.12 bits per pixel per
+frame, or above 150 MB per minute scaled to its frame area relative to 1080p;
+the thresholds are the named constants in `src/video.rs`, which say why.
+`ffprobe` is optional (only it is run; FFmpeg is not linked): without it on
+PATH every video is reported `unanalysed`, with one note saying the probe was
+unavailable, and the run still succeeds. Each probe is killed after 5 s.
+`--no-recursive` applies. Library callers use `raw_autotune::video::Prober`.
 
 ## Library API
 

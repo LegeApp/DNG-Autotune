@@ -2,11 +2,12 @@
 //! then hand the batch to [`raw_autotune::batch::run_batch`] and print what it
 //! reports. Everything the command does is available to library callers.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Parser;
 use raw_autotune::batch::{self, BatchEvent, CancelToken, Stream};
 use raw_autotune::cli::Cli;
 use raw_autotune::types;
+use raw_autotune::video;
 use std::path::PathBuf;
 use std::process;
 
@@ -28,11 +29,33 @@ fn run() -> Result<i32> {
         }
     } else {
         let cli = Cli::parse();
+        if cli.wants_video_report() {
+            return run_video_report(&cli);
+        }
         let (inputs, options, _) = cli.into_pipeline_options()?;
         (inputs, options)
     };
 
     run_pipeline(input_paths, options)
+}
+
+/// `--video-report`: classify the videos among the inputs, print one line
+/// each and a summary, optionally write the JSON, and develop nothing.
+fn run_video_report(cli: &Cli) -> Result<i32> {
+    let report = video::Prober::default().scan(&cli.inputs, !cli.no_recursive)?;
+    if let Some(note) = &report.probe_note {
+        eprintln!("note: {note}");
+    }
+    for entry in &report.videos {
+        println!("{}", entry.line());
+    }
+    println!("{}", report.summary_line());
+    if let Some(path) = &cli.video_report_json {
+        let json = serde_json::to_string_pretty(&report)?;
+        std::fs::write(path, json + "\n")
+            .with_context(|| format!("failed to write {}", path.display()))?;
+    }
+    Ok(0)
 }
 
 fn run_pipeline(input_paths: Vec<PathBuf>, options: types::RunOptions) -> Result<i32> {

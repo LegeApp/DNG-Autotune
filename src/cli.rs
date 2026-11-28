@@ -476,9 +476,28 @@ pub struct Cli {
     /// the GUI, printing the earlier date and output path.
     #[arg(long)]
     pub skip_encoded: bool,
+
+    /// Report on the videos among the inputs instead of developing anything:
+    /// one line per video (efficient, worth re-encoding, or unanalysed, with
+    /// the measurement that decided) and a summary. Measures with `ffprobe`
+    /// from PATH; never encodes, and writes no images or sidecars. Without
+    /// ffprobe every video is reported unanalysed. `--no-recursive` applies.
+    #[arg(long)]
+    pub video_report: bool,
+
+    /// Also write the video report as JSON to FILE. Implies --video-report.
+    #[arg(long, value_name = "FILE")]
+    pub video_report_json: Option<PathBuf>,
 }
 
 impl Cli {
+    /// Whether this invocation asks for the video report
+    /// (`--video-report` or `--video-report-json`) rather than a develop run.
+    #[must_use]
+    pub fn wants_video_report(&self) -> bool {
+        self.video_report || self.video_report_json.is_some()
+    }
+
     /// Existing library-facing conversion. The selected estimator is retained
     /// in `RunOptions`, so automatic and explicitly configured callers agree.
     pub fn into_options(self) -> Result<(Vec<PathBuf>, RunOptions)> {

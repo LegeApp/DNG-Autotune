@@ -82,6 +82,39 @@ score 90)`.
 summary schemas are untouched (`skipped` is an existing status). The cost is
 one read of each source per new path or changed file: hashing is ~0.1 s per
 64 MB on a SHA-NI host (`sha256sum` here), against seconds to develop one RAW.
+### Video report
+
+`raw-autotune <INPUT>... --video-report [--video-report-json FILE]` lists the
+videos among the inputs with a verdict each (efficient / worth re-encoding /
+unanalysed, with the codec, size, bitrate and bits per pixel per frame that
+decided) and a summary, and develops nothing. The library module is
+`raw_autotune::video` (`Prober`, `VideoReport`, `Verdict`). Ported from
+OpenArc's ffprobe analyzer with its thresholds; videos are never encoded, only
+`ffprobe` is spawned, each call is killed after 5 s, and a missing ffprobe
+leaves every video `unanalysed` with one note instead of failing the run.
+OpenArc's stage-and-wait flow is not ported. Checked on two synthesised 1 s
+clips: libx264 at 100 kbit/s measures 0.022 bit/px/frame (efficient), MJPEG
+q2 measures 1.293 (worth re-encoding) (`tests/video_probe.rs`).
+
+### Phone import
+
+Connected phones appear under *PHONES* in the GUI sidebar; clicking one copies
+its new photos and videos into `<Pictures>/Phone imports/<name> (<id>)/` and
+browses it. Library: `raw_autotune::phone` (`detect_phones`, `import_phone`).
+Ported from OpenArc's `phone_backup` without the archiver: detection over
+Windows MTP (`winmtp`, vendored as `crates/winmtp`, Windows-only) and over
+mounted filesystems elsewhere, with a per-device manifest so a repeat import
+fetches only new files. Changed from OpenArc: nothing is ever overwritten or
+deleted (OpenArc's staging cache re-copied changed files in place and pruned
+files gone from the phone); MTP files are matched by path and size, not by
+object id; GVFS mounts find `DCIM` under the storage volume (OpenArc looked
+only at the mount's top level, where a GVFS MTP mount has its storage
+volumes, so by reading its code a GVFS phone would have imported nothing); `Documents`
+and `Downloads` are no longer imported; hidden folders are skipped. Tested on
+fake device trees in temp folders (`phone_import_*`: a first import copies 4
+files, a second after adding one copies exactly 1). The Windows MTP path
+type-checks (`cargo clippy --target x86_64-pc-windows-msvc --all-targets`)
+but has not been run against a device.
 
 ## 0.2.0 — one repository: library, CLI and GUI, with JPEG XL output
 

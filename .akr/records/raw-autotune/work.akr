@@ -1300,11 +1300,18 @@ record raw-autotune.work.port-encode-history/1 : work {
 
 record raw-autotune.work.port-phone-import/1 : work {
     title "Bring OpenArc's phone import into the GUI as a places-sidebar source"
-    state proposed
+    state active
     scope [ path "src/bin/raw-autotune-gui/places.rs" ]
     intent """
         Getting photos off a phone is the first step of the job this tool does, and nothing else in the owner's projects handles it. OpenArc's phone_backup.rs detects phones over Windows MTP (via its winmtp crate) and Linux mounts, and keeps a per-device manifest so a repeat import fetches only new files. Surface it as a phone entry beside the drives in the places sidebar, Windows-gated as before.
         """
+    trace [
+        "Matched by path and size, not MTP object id as OpenArc did: ids can change between connections, which would duplicate every file.",
+        "Nothing in an import folder is overwritten or deleted; OpenArc pruned staged files gone from the phone, but this folder is the owner's library.",
+        "GVFS MTP mounts hold storage volumes at the top, so DCIM is looked for one level down; read from its code, OpenArc would have imported nothing there.",
+        "winmtp is vendored as crates/winmtp under cfg(windows); with no workspace table it is not a member, so Linux builds never compile it.",
+        "The Windows MTP path only type-checks here (clippy for x86_64-pc-windows-msvc); detection and import against a real phone are still the owner's manual check."
+    ]
     after [ @raw-autotune.work.port-source-fidelity-rules ]
     implements [ @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge ]
     part_of [ @raw-autotune.milestone.absorb-openarc ]
@@ -1339,13 +1346,17 @@ record raw-autotune.work.port-source-fidelity-rules/1 : work {
 
 record raw-autotune.work.port-video-probe/1 : work {
     title "Port OpenArc's ffprobe video analyzer to classify videos in a source folder"
-    state proposed
+    state completed
     scope [ path "src/**" ]
     intent """
         Phone folders are half video, and the tool currently ignores them. OpenArc's video_analyzer.rs (about 230 lines, shells out to ffprobe, links no FFmpeg) decides whether a video is inefficiently compressed. Keep that classifier; drop OpenArc's stage-and-wait flow, which blocked the archive until the user encoded videos by hand. Whether to then encode through ffmpeg is a separate question.
         """
     trace [
-        "Milestone check filters on a video_probe test that does not exist yet; name the ported tests to match so the gate actually runs something."
+        "Milestone check filters on a video_probe test that does not exist yet; name the ported tests to match so the gate actually runs something.",
+        "Everything video sits in src/video.rs so the module can be renamed in one move; the owner said on 2026-11-28 its name is still to come.",
+        "The CLI is a flat parser whose bare form starts the wizard, so the probe is a --video-report flag rather than a subcommand that would restructure it.",
+        "A missing ffprobe is detected once with -version; the scan still returns Ok and every video is unanalysed with one note, never a failed run.",
+        "No GUI surface yet: the owner called the feature slightly useful, and a report line in the browser can follow once the module has its name."
     ]
     after [ @raw-autotune.work.port-source-fidelity-rules ]
     implements [
@@ -1758,11 +1769,14 @@ record raw-autotune.work.resolve-slice-5-open-questions/2 : work {
 
 record raw-autotune.work.retire-openarc/1 : work {
     title "Retire the OpenArc repository once its keepers have landed here"
-    state proposed
+    state active
     scope [ all ]
     intent """
         Leaving OpenArc live invites more work on the archiver this merge drops. Once fidelity, phone import and the video probe are ported, archive the OpenArc repository with a README pointing here, close its open pipeline-sink milestone in its own ledger, and leave a last OpenArc build available for anyone who needs to extract an existing .oarc.
         """
+    trace [
+        "OpenArc's ledger was closed first (4c2b97d, the last full tree), then the tree removed to a README and LICENCE (008e8dc) on its claude branch; merging and archiving are the owner's."
+    ]
     after [
         @raw-autotune.work.port-encode-history,
         @raw-autotune.work.port-phone-import,

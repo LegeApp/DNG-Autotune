@@ -56,6 +56,13 @@ directories = "6.0"
 # needed. MIT.
 rusqlite = { version = "0.40", features = ["bundled"] }
 
+# Phone import over Windows MTP (src/phone.rs). Vendored from OpenArc's copy
+# of daladim/winmtp 0.3.1 (MIT). This package has no [workspace] table, so a
+# path dependency inside it is not a workspace member and is only built for
+# Windows targets; non-Windows builds never compile it.
+[target.'cfg(windows)'.dependencies]
+winmtp = { path = "crates/winmtp" }
+
 [dev-dependencies]
 # Decode round-trip check: proves `--format jxl` output is conformant.
 jxl-oxide = { version = "=0.12.6", default-features = false }

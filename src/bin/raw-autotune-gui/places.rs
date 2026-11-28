@@ -1,7 +1,9 @@
-//! Navigation model: mounted drives, saved bookmarks, and a lazy folder tree.
+//! Navigation model: mounted drives, connected phones, saved bookmarks, and a
+//! lazy folder tree.
 //!
-//! Copied verbatim from `image-viewer/src/places.rs` (GPL-3.0-or-later; see
-//! README.md for how it combines into this AGPL-3.0-only binary).
+//! Copied from `image-viewer/src/places.rs` (GPL-3.0-or-later; see README.md
+//! for how it combines into this AGPL-3.0-only binary); the Phones section
+//! and [`RowKind::Phone`] were added here.
 //!
 //! Everything here is filesystem and string handling with no windowing
 //! dependency, so the awkward parts — mount table parsing, bookmark
@@ -10,6 +12,9 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
+use raw_autotune::phone::{self, DetectedPhone, ImportReport, PhoneSourceKind};
 
 /// Mount points that exist for the system's benefit rather than the user's.
 /// `sysinfo` already screens out pseudo-filesystems and snap loopbacks, so this
@@ -231,6 +236,181 @@ fn short_bytes(bytes: u64) -> String {
 }
 
 // ---------------------------------------------------------------------------
+// Phones
+// ---------------------------------------------------------------------------
+
+/// What a finished phone job reports to the app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PhoneEvent {
+    /// An import finished: browse `folder`, and say `summary`.
+    Imported { folder: PathBuf, summary: String },
+    /// An import failed; nothing already copied is undone.
+    Failed { message: String },
+}
+
+/// Connected phones and the one import that may be running.
+///
+/// Detection and import both run on their own threads (MTP enumeration and
+/// copying are slow); [`Phones::poll`] collects their results on the UI
+/// thread. Each phone imports into its own folder under `base`
+/// (`<Pictures>/Phone imports/<name> (<key>)`), and a repeat import copies
+/// only files an earlier one did not — see [`raw_autotune::phone`].
+#[derive(Debug)]
+pub struct Phones {
+    base: Option<PathBuf>,
+    list: Vec<DetectedPhone>,
+    detecting: Option<Receiver<Vec<DetectedPhone>>>,
+    importing: Option<(PathBuf, Receiver<Result<ImportReport, String>>)>,
+}
+
+impl Phones {
+    /// No phones yet; imports go under `base` (none: phones are not shown).
+    #[must_use]
+    pub fn new(base: Option<PathBuf>) -> Self {
+        Self {
+            base,
+            list: Vec::new(),
+            detecting: None,
+            importing: None,
+        }
+    }
+
+    /// Look for phones again, off the UI thread, unless a look is already
+    /// running. `wake` is called when the answer is in.
+    pub fn refresh(&mut self, wake: impl Fn() + Send + 'static) {
+        if self.detecting.is_some() || self.base.is_none() {
+            return;
+        }
+        let (tx, rx) = channel();
+        let spawned = std::thread::Builder::new()
+            .name("raw-autotune-phones".to_owned())
+            .spawn(move || {
+                // A detection error (no MTP service) is the same as no phone.
+                let _ = tx.send(phone::detect_phones().unwrap_or_default());
+                wake();
+            });
+        if spawned.is_ok() {
+            self.detecting = Some(rx);
+        }
+    }
+
+    /// Collect finished detection and import results.
+    pub fn poll(&mut self) -> Option<PhoneEvent> {
+        if let Some(rx) = &self.detecting {
+            match rx.try_recv() {
+                Ok(list) => {
+                    self.list = list;
+                    self.detecting = None;
+                }
+                Err(TryRecvError::Disconnected) => self.detecting = None,
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        let (folder, rx) = self.importing.as_ref()?;
+        let result = match rx.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err("the import stopped unexpectedly".to_owned()),
+        };
+        let folder = folder.clone();
+        self.importing = None;
+        Some(match result {
+            Ok(report) => PhoneEvent::Imported {
+                folder,
+                summary: report.summary_line(),
+            },
+            Err(message) => PhoneEvent::Failed { message },
+        })
+    }
+
+    /// The folder being imported into, while an import runs.
+    #[must_use]
+    pub fn importing(&self) -> Option<&Path> {
+        self.importing.as_ref().map(|(folder, _)| folder.as_path())
+    }
+
+    /// The phone whose import folder is `folder`.
+    #[must_use]
+    pub fn by_folder(&self, folder: &Path) -> Option<&DetectedPhone> {
+        let base = self.base.as_deref()?;
+        self.list
+            .iter()
+            .find(|phone| phone.import_folder_in(base) == folder)
+    }
+
+    /// Start importing the phone whose row is `folder`. Returns the
+    /// message to show, or an error if it cannot start.
+    pub fn import(
+        &mut self,
+        folder: &Path,
+        wake: impl Fn() + Send + 'static,
+    ) -> Result<String, String> {
+        if let Some(running) = self.importing() {
+            return Err(format!(
+                "An import into {} is still running.",
+                running.display()
+            ));
+        }
+        let phone = self
+            .by_folder(folder)
+            .cloned()
+            .ok_or_else(|| "That phone is no longer connected.".to_owned())?;
+        let (tx, rx) = channel();
+        let destination = folder.to_path_buf();
+        let message = format!(
+            "Importing new files from {} into {}…",
+            phone.display_name,
+            destination.display()
+        );
+        std::thread::Builder::new()
+            .name("raw-autotune-phone-import".to_owned())
+            .spawn(move || {
+                let result =
+                    phone::import_phone(&phone, &destination).map_err(|e| format!("{e:#}"));
+                let _ = tx.send(result);
+                wake();
+            })
+            .map_err(|e| format!("could not start the import: {e}"))?;
+        self.importing = Some((folder.to_path_buf(), rx));
+        Ok(message)
+    }
+
+    /// Sidebar rows, one per phone, keyed by import folder.
+    #[must_use]
+    pub fn roots(&self) -> Vec<Root> {
+        let Some(base) = self.base.as_deref() else {
+            return Vec::new();
+        };
+        self.list
+            .iter()
+            .map(|phone| {
+                let path = phone.import_folder_in(base);
+                let detail = if self.importing() == Some(path.as_path()) {
+                    "…".to_owned()
+                } else {
+                    match phone.source_kind {
+                        PhoneSourceKind::Mtp => "MTP".to_owned(),
+                        PhoneSourceKind::MountedFilesystem => "USB".to_owned(),
+                    }
+                };
+                Root {
+                    path,
+                    label: phone.display_name.clone(),
+                    detail,
+                    kind: RowKind::Phone,
+                }
+            })
+            .collect()
+    }
+
+    /// Replace the phone list directly (tests).
+    #[cfg(test)]
+    pub fn set_list(&mut self, list: Vec<DetectedPhone>) {
+        self.list = list;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Bookmarks
 // ---------------------------------------------------------------------------
 
@@ -331,6 +511,9 @@ pub enum RowKind {
     Header,
     Place,
     Drive,
+    /// A connected phone. Its path is the local folder it imports into;
+    /// clicking it imports, then browses that folder.
+    Phone,
     Bookmark,
     Folder,
 }
@@ -749,6 +932,51 @@ mod tests {
         assert!(tree.is_expanded(&base.join("one")));
         let rows = tree.rows(&sections(&base));
         assert!(rows.iter().any(|row| row.path.as_deref() == Some(&*deep)));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn phone_import_from_the_sidebar_copies_then_reports_the_folder() {
+        let base =
+            std::env::temp_dir().join(format!("raw-autotune-gui-phone-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let device = base.join("SDCARD");
+        fs::create_dir_all(device.join("DCIM/100CANON")).unwrap();
+        fs::write(device.join("DCIM/100CANON/IMG_1.CR3"), b"raw").unwrap();
+        let mut phones = Phones::new(Some(base.join("imports")));
+        phones.set_list(vec![DetectedPhone::mounted(&device)]);
+        let roots = phones.roots();
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].kind, RowKind::Phone);
+        assert_eq!(roots[0].label, "SDCARD");
+        let folder = roots[0].path.clone();
+
+        let wait = |phones: &mut Phones| loop {
+            if let Some(event) = phones.poll() {
+                return event;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        phones.import(&folder, || {}).unwrap();
+        assert_eq!(phones.importing(), Some(folder.as_path()));
+        assert!(phones.import(&folder, || {}).is_err(), "one at a time");
+        let PhoneEvent::Imported {
+            folder: done,
+            summary,
+        } = wait(&mut phones)
+        else {
+            panic!("import failed");
+        };
+        assert_eq!(done, folder);
+        assert!(summary.contains("1 new file(s)"), "{summary}");
+        assert!(folder.join("DCIM/100CANON/IMG_1.CR3").is_file());
+
+        phones.import(&folder, || {}).unwrap();
+        let PhoneEvent::Imported { summary, .. } = wait(&mut phones) else {
+            panic!("import failed");
+        };
+        assert!(summary.contains("0 new file(s)"), "{summary}");
+        assert!(phones.import(&base.join("nope"), || {}).is_err());
         let _ = fs::remove_dir_all(&base);
     }
 

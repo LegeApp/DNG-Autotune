@@ -86,6 +86,29 @@ per file are caught so a batch survives bad inputs):
 The crate is a library so the `probe-*` examples exercise the exact decode
 path the binary uses.
 
+### What came over from OpenArc (retired 2026-11)
+
+Four things sit beside the RAW pipeline and never touch a render:
+
+- `src/bin/raw-autotune-gui/source.rs` — non-RAW sources in a GUI batch,
+  decoded at their own depth, channels and colour space and never narrowed
+  (`source_fidelity` tests). Already-compressed stills (`.jxl`, `.avif`,
+  `.heic`/`.heif`, `.bpg`) are copied byte for byte (`passthrough` tests).
+  Nothing decodes HEIC or BPG: `still265` must not come back as a dependency
+  (decision `raw-autotune.decision.still265-is-used-nowhere`).
+- `src/history.rs` — the per-user SQLite encode history, keyed by the
+  source's SHA-256. Off in `RunOptions` unless the CLI or GUI turns it on;
+  set `RAW_AUTOTUNE_HISTORY_DB` in anything that must not touch the real one.
+- `src/video.rs` — the ffprobe classifier behind `--video-report`. It flags
+  videos and never encodes; no code path may spawn `ffmpeg`. The module's
+  name is provisional, so keep everything video-related inside it.
+- `src/phone.rs` and `crates/winmtp` (Windows only) — phone detection and
+  incremental import, surfaced as PHONES in the GUI sidebar. Imports never
+  overwrite or delete.
+
+Nothing here compresses a byte stream of its own; if something ever does, it
+uses LZMA2, never ARC (decision `raw-autotune.decision.lzma2-not-arc`).
+
 ## Determinism and invariants
 
 - **Determinism is a product property.** No random seeds, no dependence on

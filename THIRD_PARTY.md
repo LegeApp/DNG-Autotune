@@ -84,6 +84,21 @@ The per-user encode history (`src/history.rs`) used by the CLI and the GUI.
 `bundled` compiles the SQLite amalgamation into the binary, so no system
 library is needed and none is linked.
 
+## winmtp (Windows phone import)
+
+- Project: `daladim/winmtp`, crate `winmtp` 0.3.1, vendored as `crates/winmtp`
+  (OpenArc's copy, as found there — whether it differs from the published
+  0.3.1 was not checked — plus one elided lifetime written out here to keep
+  the build warning-free)
+- License: MIT (`crates/winmtp/LICENSE.md`), compatible with
+  AGPL-3.0-or-later; redistributors keep its copyright notice
+- Built for Windows targets only (`[target.'cfg(windows)'.dependencies]`);
+  it pulls in `windows` 0.58, `widestring` 1 and `thiserror` 2, all
+  MIT OR Apache-2.0
+
+Safe wrappers over the Windows Portable Devices (MTP) COM API, used by
+`src/phone.rs` to list and read a phone's files. Nothing writes to the device.
+
 ## GUI (`raw-autotune-gui`)
 
 The GUI binary links the following on top of everything above. Its effective
@@ -94,7 +109,7 @@ AGPLv3.
 | Component | License | Notes |
 |---|---|---|
 | `src/bin/raw-autotune-gui/{app,jobs,main,fonts,metadata,advanced,source,history_ui}.rs` | AGPL-3.0-or-later | this project's GUI code (formerly JXL Batch Studio) |
-| `src/bin/raw-autotune-gui/places.rs` | GPL-3.0-or-later | copied verbatim from `image-viewer/src/places.rs` |
+| `src/bin/raw-autotune-gui/places.rs` | GPL-3.0-or-later | copied from `image-viewer/src/places.rs`; the phone rows were added here |
 | `liminalkit-shell`, `-windowing`, `-ui`, `-raster`, `-text` (path deps) | MIT OR Apache-2.0 | immediate-mode GUI toolkit, software rendering |
 | `jpeg-decoder 0.3` | MIT OR Apache-2.0 | DCT-scaled thumbnail decoding |
 | `moxcms 0.8` | BSD-3-Clause OR Apache-2.0 | ICC profile classification and conversion to sRGB |

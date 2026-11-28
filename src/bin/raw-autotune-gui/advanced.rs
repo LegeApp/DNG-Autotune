@@ -44,6 +44,14 @@ pub const MAIN_CONTROLS: &[(&str, &str)] = &[
         "skip_encoded",
         "asked when a batch starts: skip files encoded before, or encode again",
     ),
+    (
+        "video_report",
+        "CLI only: it reports on videos and develops nothing",
+    ),
+    (
+        "video_report_json",
+        "CLI only: it reports on videos and develops nothing",
+    ),
 ];
 
 /// What kind of control an argument gets.

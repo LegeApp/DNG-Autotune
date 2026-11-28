@@ -67,6 +67,7 @@ pub mod noiseprofile;
 pub mod oklab;
 pub mod orientation;
 pub mod output;
+pub mod phone;
 pub mod pipeline;
 pub mod preview;
 pub mod raw_highlight;
@@ -79,6 +80,7 @@ pub mod shotinfo;
 pub mod synthetic;
 pub mod tone;
 pub mod types;
+pub mod video;
 pub mod whitebalance;
 
 use anyhow::Result;

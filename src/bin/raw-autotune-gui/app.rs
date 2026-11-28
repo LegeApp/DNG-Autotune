@@ -53,7 +53,8 @@ use crate::jobs::{
     thumb_thread_count,
 };
 use crate::places::{
-    Bookmarks, Drive, Root, RowKind, Tree, TreeRow, capacity_summary, mounted_drives,
+    Bookmarks, Drive, PhoneEvent, Phones, Root, RowKind, Tree, TreeRow, capacity_summary,
+    mounted_drives,
 };
 
 // --- layout constants (logical pixels; scaled at draw time) ------------------
@@ -618,6 +619,10 @@ struct DialogResult {
 /// Actions collected while drawing, applied once the [`Ui`] borrow ends.
 enum Pending {
     OpenFolder(PathBuf),
+    /// A phone row: import its new files into this folder, then browse it.
+    ImportPhone(PathBuf),
+    /// "Rescan drives" also looks for phones again.
+    RescanPhones,
     TileClick(usize),
     ToggleSelect(usize),
     OpenViewer(usize),
@@ -711,6 +716,8 @@ pub struct StudioApp {
     history: History,
 
     drives: Vec<Drive>,
+    /// Connected phones and the running import, if any.
+    phones: Phones,
     /// Home, Desktop and media folders, resolved once.
     places: Vec<Root>,
     bookmarks: Bookmarks,
@@ -805,6 +812,7 @@ impl StudioApp {
             batch: BatchState::default(),
             history: History::new(),
             drives: mounted_drives(),
+            phones: Phones::new(raw_autotune::phone::default_import_base()),
             places: user_places(),
             bookmarks: Bookmarks::load(bookmark_file()),
             tree: Tree::new(),
@@ -846,6 +854,11 @@ impl StudioApp {
         for entry in &self.files {
             self.selection.remove(&entry.path);
         }
+    }
+
+    fn refresh_phones(&mut self) {
+        let waker = self.waker.clone();
+        self.phones.refresh(move || waker.wake());
     }
 
     fn open_folder(&mut self, dir: PathBuf) {
@@ -1354,6 +1367,13 @@ impl StudioApp {
         match action {
             // Batch state is keyed by path, so browsing mid-batch is safe.
             Pending::OpenFolder(dir) => self.open_folder(dir),
+            Pending::ImportPhone(folder) => {
+                let waker = self.waker.clone();
+                self.notice = Some(match self.phones.import(&folder, move || waker.wake()) {
+                    Ok(message) | Err(message) => message,
+                });
+            }
+            Pending::RescanPhones => self.refresh_phones(),
             Pending::TileClick(index) => {
                 // A single click toggles selection; the second click of a
                 // double-click toggles back, so opening the viewer never
@@ -1460,6 +1480,7 @@ impl Default for StudioApp {
 impl PixelApp for StudioApp {
     fn attach(&mut self, waker: Waker) {
         self.waker = waker.clone();
+        self.refresh_phones();
         // Forward worker events to the UI channel, waking the loop on each
         // one so frames happen when there is something new to draw.
         if let (Some(rx), Some(tx)) = (self.worker_rx.take(), self.forward_tx.take()) {
@@ -1499,6 +1520,20 @@ impl PixelApp for StudioApp {
         if self.drives_refreshed.elapsed() >= DRIVE_REFRESH_INTERVAL {
             self.drives_refreshed = Instant::now();
             self.drives = mounted_drives();
+            self.refresh_phones();
+        }
+        match self.phones.poll() {
+            Some(PhoneEvent::Imported { folder, summary }) => {
+                self.notice = Some(summary);
+                // The phone row is the folder's root: open it to show the
+                // imported tree under it, and browse the folder.
+                self.tree.expand(&folder);
+                self.open_folder(folder);
+            }
+            Some(PhoneEvent::Failed { message }) => {
+                self.notice = Some(format!("Phone import failed: {message}"));
+            }
+            None => {}
         }
     }
 
@@ -1611,6 +1646,7 @@ impl PixelApp for StudioApp {
                 batch,
                 history,
                 drives,
+                phones,
                 places,
                 bookmarks,
                 tree,
@@ -1676,6 +1712,7 @@ impl PixelApp for StudioApp {
                     &mut ui,
                     sidebar,
                     drives,
+                    &phones.roots(),
                     places,
                     bookmarks,
                     tree,
@@ -2118,10 +2155,11 @@ fn draw_status_bar(ui: &mut Ui, area: Rect, line: &str, tooltip: &mut Tooltip) {
     tip_if_truncated(ui, tooltip, line_area, line, theme.body);
 }
 
-/// Sections for the sidebar tree: bookmarks, drives, user places.
+/// Sections for the sidebar tree: bookmarks, drives, phones, user places.
 fn sidebar_sections(
     bookmarks: &Bookmarks,
     drives: &[Drive],
+    phones: &[Root],
     places: &[Root],
 ) -> Vec<(String, Vec<Root>)> {
     let bookmark_roots = bookmarks
@@ -2150,6 +2188,7 @@ fn sidebar_sections(
     vec![
         ("BOOKMARKS".to_owned(), bookmark_roots),
         ("DRIVES".to_owned(), drive_roots),
+        ("PHONES".to_owned(), phones.to_vec()),
         ("PLACES".to_owned(), place_roots),
     ]
 }
@@ -2195,6 +2234,7 @@ fn draw_sidebar(
     ui: &mut Ui,
     area: Rect,
     drives: &mut Vec<Drive>,
+    phones: &[Root],
     places: &[Root],
     bookmarks: &mut Bookmarks,
     tree: &mut Tree,
@@ -2216,7 +2256,7 @@ fn draw_sidebar(
     let pad = ui.px(8);
     let button_h = ui.px(30);
     let (footer, scroll_area) = area.inset(pad).split_bottom(button_h * 2 + ui.px(8));
-    let rows = tree.rows(&sidebar_sections(bookmarks, drives, places));
+    let rows = tree.rows(&sidebar_sections(bookmarks, drives, phones, places));
     let row_h = ui.px(SIDEBAR_ROW_H);
     let content = rows.len() as i32 * row_h;
 
@@ -2264,6 +2304,7 @@ fn draw_sidebar(
     }
     if ui.button(rescan_btn, "Rescan drives") {
         *drives = mounted_drives();
+        pending.push(Pending::RescanPhones);
     }
 }
 
@@ -2353,7 +2394,11 @@ fn draw_sidebar_row(
     } else if ui.input.take_click(twisty) {
         tree.toggle(&path);
     } else if ui.input.take_click(hit) {
-        pending.push(Pending::OpenFolder(path.clone()));
+        pending.push(if row.kind == RowKind::Phone {
+            Pending::ImportPhone(path.clone())
+        } else {
+            Pending::OpenFolder(path.clone())
+        });
     }
     if row.kind == RowKind::Bookmark && ui.input.take_context_click(hit) {
         bookmarks.remove(&path);
