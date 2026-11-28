@@ -102,6 +102,18 @@ record raw-autotune.papercut.a-two-frame-lens-correction-profile-exact/1 : paper
     created_at 2026-08-08
 }
 
+record raw-autotune.papercut.akr-check-on-a-default-cloud-clone-fails-with/1 : papercut {
+    title "akr check on a default cloud clone fails with AKR-G003 (shallow…"
+    state verified
+    statement """
+        akr check on a default cloud clone fails with AKR-G003 (shallow history) before saying anything else; git fetch --unshallow fixed it. The help line could name that command.
+        """
+    observed_at git:c445fb33abe6e6c0b5eac249af76cbe26b6fc37d
+    about "akr"
+    author "claude"
+    created_at 2026-11-28
+}
+
 record raw-autotune.papercut.akr-check-passed-with-commit-none-before-commit/1 : papercut {
     title "akr check passed with commit (none) before commit, then failed six…"
     state verified
@@ -111,6 +123,18 @@ record raw-autotune.papercut.akr-check-passed-with-commit-none-before-commit/1 :
     observed_at git:1fb962843f1fda2052d6a873224ed62c031c248c
     author "codex"
     created_at 2026-08-10
+}
+
+record raw-autotune.papercut.akr-evidence-add-seals-the-record-at-once-so-a/1 : papercut {
+    title "akr evidence add seals the record at once, so a miscount noticed a…"
+    state verified
+    statement """
+        akr evidence add seals the record at once, so a miscount noticed a minute later, before any commit, needed a second revision that the commit then lists twice under Verified by. An uncommitted evidence record could stay editable until it is committed.
+        """
+    observed_at git:c445fb33abe6e6c0b5eac249af76cbe26b6fc37d
+    about "akr"
+    author "claude"
+    created_at 2026-11-28
 }
 
 record raw-autotune.papercut.akr-evidence-add-summary-that-starts-with/1 : papercut {
@@ -262,6 +286,17 @@ record raw-autotune.papercut.all-target-strict-clippy-is-blocked-by-three/2 : pa
     created_at 2026-09-06
 }
 
+record raw-autotune.papercut.building-in-a-fresh-cloud-checkout-the-manifest/1 : papercut {
+    title "Building in a fresh cloud checkout: the manifest's sibling paths are…"
+    state verified
+    statement """
+        Building in a fresh cloud checkout: the manifest's sibling paths are ../Lege-ecosystem and ../jpegXL-rs, but the repositories clone as Lege and JPXL, so nothing resolved until two symlinks were made. Git dependencies, as Lege uses for exprim, would build from a bare clone.
+        """
+    observed_at git:c445fb33abe6e6c0b5eac249af76cbe26b6fc37d
+    author "claude"
+    created_at 2026-11-28
+}
+
 record raw-autotune.papercut.camsdd-is-a-30-class-scene-jpeg-dataset-and-has/1 : papercut {
     title "CamSDD is a 30-class scene-JPEG dataset and has no colour chart; the…"
     state verified
@@ -271,6 +306,17 @@ record raw-autotune.papercut.camsdd-is-a-30-class-scene-jpeg-dataset-and-has/1 :
     observed_at git:00c933876fdd4fb9b7bec041cb78dc5474a02c18
     author "grok"
     created_at 2026-08-28
+}
+
+record raw-autotune.papercut.cargo-lock-pins-liminalkit-0-6-0-but-liminalkit/1 : papercut {
+    title "Cargo.lock pins liminalkit 0.6.0, but liminalkit's pushed main is…"
+    state verified
+    statement """
+        Cargo.lock pins liminalkit 0.6.0, but liminalkit's pushed main is 0.5.0, so in a checkout of the pushed repos every cargo command rewrites five lock entries and each commit needs them restored by hand. Pushing liminalkit 0.6.0 would end it.
+        """
+    observed_at git:c445fb33abe6e6c0b5eac249af76cbe26b6fc37d
+    author "claude"
+    created_at 2026-11-28
 }
 
 record raw-autotune.papercut.cargo-test-accepts-one-positional-testname/1 : papercut {

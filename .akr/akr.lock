@@ -5,7 +5,7 @@ build {
     tool "akr 0.8.1"
     grammar "0.1"
     vocabulary "0.3"
-    source_graph "sha256:8a11fb021399f20b36f52389a9c5a5652b3491aa76e2ab7809c6f18ef0cbac64"
+    source_graph "sha256:d6803326be3a8cd53bd880b5e2a1aa1e1eb831c710b9492cf5ab389b3e1b6515"
 }
 
 source ".akr/project.akr" {
@@ -34,13 +34,13 @@ source ".akr/records/raw-autotune/milestones.akr" {
 }
 
 source ".akr/records/raw-autotune/observations.akr" {
-    hash "sha256:067ce1d6886c44fd9c44c78a1917ee2d8816027334fd590b7ce6419094c0b2d3"
-    records 22
+    hash "sha256:6fed8a56844f146ee6db9b5a74a7faae4973d1b9ab1e41567a8e8f13a09f5208"
+    records 24
 }
 
 source ".akr/records/raw-autotune/papercuts.akr" {
-    hash "sha256:0a03df5bf8509edd79bb6d668997a1b2438bbd42b106a04d6651ffcdb7cb1911"
-    records 80
+    hash "sha256:ba0fec4f2307ce7ce45c555393091b695b3fd636519b90a5d692a6cbefb051e0"
+    records 84
 }
 
 source ".akr/records/raw-autotune/policies.akr" {
@@ -185,8 +185,8 @@ resolution @raw-autotune.decision.profile-experiments-remain-opt-in/1 {
 
 resolution @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge/1 {
     slot supported_by
-    to @raw-autotune.observation.gui-narrows-non-raw-sources/1
-    hash "sha256:c9ae44d6473e05e743957bb655b1c9edf5dc168e605421a8e54435bb912a45fb"
+    to @raw-autotune.observation.gui-narrows-non-raw-sources/2
+    hash "sha256:4ef285a70b506fa65b77165c8d24aa547219e7a4430fac7029f4e82527bca14e"
 }
 
 resolution @raw-autotune.decision.scene-classifier-training-stack/1 {
@@ -899,8 +899,8 @@ resolution @raw-autotune.work.port-source-fidelity-rules/1 {
 
 resolution @raw-autotune.work.port-source-fidelity-rules/1 {
     slot supported_by
-    to @raw-autotune.observation.gui-narrows-non-raw-sources/1
-    hash "sha256:c9ae44d6473e05e743957bb655b1c9edf5dc168e605421a8e54435bb912a45fb"
+    to @raw-autotune.observation.gui-narrows-non-raw-sources/2
+    hash "sha256:4ef285a70b506fa65b77165c8d24aa547219e7a4430fac7029f4e82527bca14e"
 }
 
 resolution @raw-autotune.work.port-video-probe/1 {
@@ -2352,8 +2352,13 @@ seal @raw-autotune.observation.gates-and-probe-friction-cleared-20260908/1 {
 }
 
 seal @raw-autotune.observation.gui-narrows-non-raw-sources/1 {
+    state superseded
+    hash "sha256:67b6db87f7b7c0cf72ebe9495b6ce0bbfaa473d4355be917fd70c75e1ffde3e5"
+}
+
+seal @raw-autotune.observation.gui-narrows-non-raw-sources/2 {
     state verified
-    hash "sha256:c9ae44d6473e05e743957bb655b1c9edf5dc168e605421a8e54435bb912a45fb"
+    hash "sha256:4ef285a70b506fa65b77165c8d24aa547219e7a4430fac7029f4e82527bca14e"
 }
 
 seal @raw-autotune.observation.metadata-seam-consumer-side-landed-20260908/1 {
@@ -2364,6 +2369,11 @@ seal @raw-autotune.observation.metadata-seam-consumer-side-landed-20260908/1 {
 seal @raw-autotune.observation.night-invisible-in-fixed-tone-proxy/1 {
     state verified
     hash "sha256:bafd4bee22b8b66b4793a3dd1e8141e26db27bf01e39007f259005aa30cca63d"
+}
+
+seal @raw-autotune.observation.openarc-fixed-rate-jxl-made-sizes-uniform/1 {
+    state verified
+    hash "sha256:d252084c169194acb7b827a448bb9153e307f916e50f991197d8665e16edf6b2"
 }
 
 seal @raw-autotune.observation.openarc-score-fifty-sizing-carried-over/1 {
@@ -2481,9 +2491,19 @@ seal @raw-autotune.papercut.a-two-frame-lens-correction-profile-exact/1 {
     hash "sha256:0c700ed86dd31322bf8c7298dd4517997c9eb0c99ef9cdee8a3972b53549f975"
 }
 
+seal @raw-autotune.papercut.akr-check-on-a-default-cloud-clone-fails-with/1 {
+    state verified
+    hash "sha256:b76f2c1d089ec44280ebbca55f84338482d84c171ca0ed4fa332fb6a91402c93"
+}
+
 seal @raw-autotune.papercut.akr-check-passed-with-commit-none-before-commit/1 {
     state verified
     hash "sha256:29de8487a4c83ddcf5f272bef083624c334053db1e33e046286faf568575a09a"
+}
+
+seal @raw-autotune.papercut.akr-evidence-add-seals-the-record-at-once-so-a/1 {
+    state verified
+    hash "sha256:13f96a08caca7ca25cf8007a5e1f0b789c87423c0aedab916a137433142e3996"
 }
 
 seal @raw-autotune.papercut.akr-evidence-add-summary-that-starts-with/1 {
@@ -2551,9 +2571,19 @@ seal @raw-autotune.papercut.all-target-strict-clippy-is-blocked-by-three/2 {
     hash "sha256:2c45a6ae5e7d73843824fba70c4da03b17653246443782e76dacc028d7c53ea4"
 }
 
+seal @raw-autotune.papercut.building-in-a-fresh-cloud-checkout-the-manifest/1 {
+    state verified
+    hash "sha256:88466c4c2762713cd2eddfdd937d0d8a13909ac354f74fc5caff9660e0c3dbaa"
+}
+
 seal @raw-autotune.papercut.camsdd-is-a-30-class-scene-jpeg-dataset-and-has/1 {
     state verified
     hash "sha256:fdf99beef0e55b9d3e0aa6ccec5d11bc8ed69addc153dd1e82a0d2d3235d2f74"
+}
+
+seal @raw-autotune.papercut.cargo-lock-pins-liminalkit-0-6-0-but-liminalkit/1 {
+    state verified
+    hash "sha256:b0a7d58611b869bcc20f913fdfdbcbefa90783d8a7355a595c61616fb03eb107"
 }
 
 seal @raw-autotune.papercut.cargo-test-accepts-one-positional-testname/1 {

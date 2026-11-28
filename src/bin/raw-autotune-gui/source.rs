@@ -454,11 +454,12 @@ fn same_space(profile: &moxcms::ColorProfile, reference: &moxcms::ColorProfile) 
         .all(|(&a, &b)| (i32::from(a) - i32::from(b)).abs() <= SAME_SPACE_TOLERANCE)
 }
 
-/// Whether any primary of `profile` lies outside the sRGB gamut: expressed
-/// in linear sRGB it needs a negative amount of some sRGB primary. Both sets
-/// of colorants are relative to the same D50 connection space, so they
-/// compare directly. A profile without colorants (LUT-based) is not called
-/// wide; it is converted like any other.
+/// Whether `profile` cannot be shown to fit inside the sRGB gamut: one of
+/// its primaries, expressed in linear sRGB, needs a negative amount of some
+/// sRGB primary. Both sets of colorants are relative to the same D50
+/// connection space, so they compare directly. A profile without usable
+/// colorants (LUT-based) gives no primaries to test, so it is treated as
+/// wide: converting it could clip, and nothing here could tell.
 fn outside_srgb(profile: &moxcms::ColorProfile, srgb: &moxcms::ColorProfile) -> bool {
     let column = |c: &moxcms::Xyzd| [c.x, c.y, c.z];
     let m = [
@@ -473,7 +474,7 @@ fn outside_srgb(profile: &moxcms::ColorProfile, srgb: &moxcms::ColorProfile) -> 
     };
     let det = det3(m[0], m[1], m[2]);
     if det.abs() < 1e-9 {
-        return false;
+        return true;
     }
     [
         &profile.red_colorant,
@@ -483,9 +484,8 @@ fn outside_srgb(profile: &moxcms::ColorProfile, srgb: &moxcms::ColorProfile) -> 
     .into_iter()
     .map(column)
     .any(|xyz| {
-        let sum = xyz[0] + xyz[1] + xyz[2];
-        if sum <= 0.0 {
-            return false;
+        if xyz[0] + xyz[1] + xyz[2] <= 0.0 {
+            return true;
         }
         let rgb = [
             det3(xyz, m[1], m[2]) / det,
@@ -1033,6 +1033,11 @@ mod tests {
             classify(Some(&icc(ColorProfile::new_bt2020()))),
             Gamut::Wide
         );
+        // No colorants to test (as in a LUT-only profile): not provably
+        // inside sRGB, so never converted.
+        let mut no_colorants = ColorProfile::new_adobe_rgb();
+        no_colorants.red_colorant = moxcms::Xyzd::default();
+        assert!(outside_srgb(&no_colorants, &ColorProfile::new_srgb()));
         // sRGB primaries under a linear curve: not sRGB, but nothing to clip.
         let mut linear = ColorProfile::new_srgb();
         let curve = Some(moxcms::ToneReprCurve::Lut(Vec::new()));

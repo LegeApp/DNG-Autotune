@@ -1,5 +1,16 @@
 [
   {
+    "added_at": "2026-11-28",
+    "availability": "full",
+    "byte_len": 12069,
+    "content_hash": "sha256:e3a41d7712e50b757c7277ad06f59b0c95663fcdbf64dfd02176180362be7958",
+    "id": "openarc-jpxl-vs-bpg-archive-sizing",
+    "media_type": "text/markdown",
+    "origin": "internal-reference",
+    "path": "sources/external/openarc-jpxl-vs-bpg-archive-sizing--e3a41d77.md",
+    "title": "OpenArc: JPXL versus BPG for archive sizing (2026-09-18)"
+  },
+  {
     "added_at": "2026-08-13",
     "availability": "full",
     "byte_len": 34715,
