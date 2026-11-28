@@ -19,7 +19,7 @@ records what actually works per source and the standing verification steps.
 ## Commands
 
 ```bash
-cargo build --release          # Rust 1.97 (still265), pinned in rust-toolchain.toml
+cargo build --release          # Rust 1.97.1, pinned in rust-toolchain.toml
 cargo run --release --bin raw-autotune-gui
 cargo test --release           # full suite; RAW-backed cases skip without raw/
                                # (or set RAW_AUTOTUNE_TEST_RAW=<a .dng/.arw>)

@@ -2,10 +2,10 @@ akr-lock 0.1
 project raw-autotune
 
 build {
-    tool "akr 0.8.0"
+    tool "akr 0.8.1"
     grammar "0.1"
     vocabulary "0.3"
-    source_graph "sha256:e24de00ac227424eaeb6df5ecbc6685b5cc72004a198f589618d1d554d964bab"
+    source_graph "sha256:8a11fb021399f20b36f52389a9c5a5652b3491aa76e2ab7809c6f18ef0cbac64"
 }
 
 source ".akr/project.akr" {
@@ -19,17 +19,17 @@ source ".akr/records/raw-autotune/assessments.akr" {
 }
 
 source ".akr/records/raw-autotune/decisions.akr" {
-    hash "sha256:dfc6c1583c63c77f4aca11d286d98a7baf4a4a12df835312650e01eabcfd6349"
-    records 24
+    hash "sha256:558f7d4dd9d7ef860ecf97ad8d57e6a93897182fc55e207c9eb3eeb1d376c078"
+    records 26
 }
 
 source ".akr/records/raw-autotune/evidence.akr" {
-    hash "sha256:29e495cf306960676e60d083c75a83f88039192163db99d929d15fb7145fd500"
-    records 215
+    hash "sha256:b9a4e776042eddeb400c7af991528197fd1bd28b5caa73c9dd515b296f272b5d"
+    records 217
 }
 
 source ".akr/records/raw-autotune/milestones.akr" {
-    hash "sha256:b48f9ebf4d55a1da7d1d56b158db4066f327a20a011785eed46b4aad3b50458a"
+    hash "sha256:d2541cdfd28975bd92855f79d75fd039d9b103421a211719cd69a6139c01b6bb"
     records 2
 }
 
@@ -59,7 +59,7 @@ source ".akr/records/raw-autotune/requirements.akr" {
 }
 
 source ".akr/records/raw-autotune/work.akr" {
-    hash "sha256:70bf6af098420c773557d4d1828b49c2e2779d665116a7b356740ce0765e85b8"
+    hash "sha256:3cb19b6068967b9ed4efc021f89fcdefbcbdc3e095895f4d7a0bc0c3af5176e8"
     records 86
 }
 
@@ -157,6 +157,12 @@ resolution @raw-autotune.decision.lossless-jpeg-recompression-belongs-in-jpxl/1 
     slot resolves
     to @raw-autotune.question.lossless-jpeg-recompression/2
     hash "sha256:6f4d640fd0f74a9ddcc465fde16592c5b3979ccbd1f40c3bd560b015f17d59dc"
+}
+
+resolution @raw-autotune.decision.lzma2-not-arc/1 {
+    slot implements
+    to @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge/1
+    hash "sha256:f6f8c52d0b8899cecca286c191aa27233c88cb4476cc936d4c53585faadf951f"
 }
 
 resolution @raw-autotune.decision.midtone-and-shadow-placement-stays/1 {
@@ -261,6 +267,12 @@ resolution @raw-autotune.decision.slice-5-continuous-confidence-edge-semantics/1
     hash "sha256:2cee9210fb907d5a8ca45080b328d7ddb4e582803dabdf88f54e2034493f396f"
 }
 
+resolution @raw-autotune.decision.still265-is-used-nowhere/1 {
+    slot implements
+    to @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge/1
+    hash "sha256:f6f8c52d0b8899cecca286c191aa27233c88cb4476cc936d4c53585faadf951f"
+}
+
 resolution @raw-autotune.decision.videos-are-flagged-not-encoded/1 {
     slot resolves
     to @raw-autotune.question.video-encoding/2
@@ -355,6 +367,18 @@ resolution @raw-autotune.gui.metadata.preserve-by-default/1 {
     slot depends_on
     to @raw-autotune.gui.fold-in-batch-studio/1
     hash "sha256:a50bfc47c6ff9daf23ac5e22962104510e4b1f3554e3be65f7014da97098a945"
+}
+
+resolution @raw-autotune.milestone.absorb-openarc/1 {
+    slot depends_on
+    to @raw-autotune.decision.lzma2-not-arc/1
+    hash "sha256:e918215fcbd3c99a629b7f7be6cf100ba12449afd96a3142441c055d1955201d"
+}
+
+resolution @raw-autotune.milestone.absorb-openarc/1 {
+    slot depends_on
+    to @raw-autotune.decision.still265-is-used-nowhere/1
+    hash "sha256:1c82ce77553c7e4f2877c48b8ce7e2c643f7e6e02e27daa4d26647c601530d39"
 }
 
 resolution @raw-autotune.observation.bundled-huesatmap-is-unpaired-uninterpolated-and-unchecked/1 {
@@ -546,7 +570,7 @@ resolution @raw-autotune.question.grid-valid-mean-confidence/2 {
 resolution @raw-autotune.question.jxl-default-score/1 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.question.jxl-default-score/1 {
@@ -558,7 +582,7 @@ resolution @raw-autotune.question.jxl-default-score/1 {
 resolution @raw-autotune.question.jxl-default-score/2 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.question.jxl-default-score/2 {
@@ -588,7 +612,7 @@ resolution @raw-autotune.question.product-name/1 {
 resolution @raw-autotune.question.product-name/1 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.question.product-name/2 {
@@ -600,7 +624,7 @@ resolution @raw-autotune.question.product-name/2 {
 resolution @raw-autotune.question.product-name/2 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.question.status-doc-standing-verification/1 {
@@ -648,7 +672,7 @@ resolution @raw-autotune.question.video-encoding/1 {
 resolution @raw-autotune.question.video-encoding/1 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.question.video-encoding/2 {
@@ -660,7 +684,7 @@ resolution @raw-autotune.question.video-encoding/2 {
 resolution @raw-autotune.question.video-encoding/2 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.work.calibrated-hue-sat-table-candidate-d/2 {
@@ -828,7 +852,7 @@ resolution @raw-autotune.work.phase-4-backlit-scene-lighting-wiring/5 {
 resolution @raw-autotune.work.port-encode-history/1 {
     slot after
     to @raw-autotune.work.port-source-fidelity-rules/1
-    hash "sha256:614005b07307685ca81d79ebf808d63ac1e33eae41bebf35fe8c65522ef59b15"
+    hash "sha256:506d193e0aab6521fb201c32be5e17c384bba08420e45c37265470a4d9a8ac4c"
 }
 
 resolution @raw-autotune.work.port-encode-history/1 {
@@ -840,13 +864,13 @@ resolution @raw-autotune.work.port-encode-history/1 {
 resolution @raw-autotune.work.port-encode-history/1 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.work.port-phone-import/1 {
     slot after
     to @raw-autotune.work.port-source-fidelity-rules/1
-    hash "sha256:614005b07307685ca81d79ebf808d63ac1e33eae41bebf35fe8c65522ef59b15"
+    hash "sha256:506d193e0aab6521fb201c32be5e17c384bba08420e45c37265470a4d9a8ac4c"
 }
 
 resolution @raw-autotune.work.port-phone-import/1 {
@@ -858,7 +882,7 @@ resolution @raw-autotune.work.port-phone-import/1 {
 resolution @raw-autotune.work.port-phone-import/1 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.work.port-source-fidelity-rules/1 {
@@ -870,7 +894,7 @@ resolution @raw-autotune.work.port-source-fidelity-rules/1 {
 resolution @raw-autotune.work.port-source-fidelity-rules/1 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.work.port-source-fidelity-rules/1 {
@@ -882,7 +906,7 @@ resolution @raw-autotune.work.port-source-fidelity-rules/1 {
 resolution @raw-autotune.work.port-video-probe/1 {
     slot after
     to @raw-autotune.work.port-source-fidelity-rules/1
-    hash "sha256:614005b07307685ca81d79ebf808d63ac1e33eae41bebf35fe8c65522ef59b15"
+    hash "sha256:506d193e0aab6521fb201c32be5e17c384bba08420e45c37265470a4d9a8ac4c"
 }
 
 resolution @raw-autotune.work.port-video-probe/1 {
@@ -900,7 +924,7 @@ resolution @raw-autotune.work.port-video-probe/1 {
 resolution @raw-autotune.work.port-video-probe/1 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.work.raw-pyramid-highlight-baseline/2 {
@@ -1008,7 +1032,7 @@ resolution @raw-autotune.work.retire-openarc/1 {
 resolution @raw-autotune.work.retire-openarc/1 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.work.scene-model-pack/1 {
@@ -1068,7 +1092,7 @@ resolution @raw-autotune.work.slice-8-local-tone-sky-ground-hdr-evaluation/7 {
 resolution @raw-autotune.work.split-workspace-and-rename/1 {
     slot after
     to @raw-autotune.work.port-source-fidelity-rules/1
-    hash "sha256:614005b07307685ca81d79ebf808d63ac1e33eae41bebf35fe8c65522ef59b15"
+    hash "sha256:506d193e0aab6521fb201c32be5e17c384bba08420e45c37265470a4d9a8ac4c"
 }
 
 resolution @raw-autotune.work.split-workspace-and-rename/1 {
@@ -1080,7 +1104,7 @@ resolution @raw-autotune.work.split-workspace-and-rename/1 {
 resolution @raw-autotune.work.split-workspace-and-rename/1 {
     slot part_of
     to @raw-autotune.milestone.absorb-openarc/1
-    hash "sha256:29167e7d3c47be6d931f25bb6275b122e157ed8cf2b6b6a3ad2847434fafbee1"
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 resolution @raw-autotune.work.train-camsdd-scene-classifier/1 {
@@ -2172,6 +2196,16 @@ seal @raw-autotune.evidence.slice8-recon-gt-chroma-20260828/1 {
     hash "sha256:ea707607bf90f214141a68243255556ecea74fcdf19897780e3d07c16d6c5d55"
 }
 
+seal @raw-autotune.evidence.source-fidelity-and-passthrough-tests-20261128/1 {
+    state superseded
+    hash "sha256:0ca62169911bf37ea6de7b95c2fe7b7870cf608c23c78f8c6f8a869935d366ad"
+}
+
+seal @raw-autotune.evidence.source-fidelity-and-passthrough-tests-20261128/2 {
+    state verified
+    hash "sha256:91f0e7ddbb5cd5de1ced47c88309b1bde0c91a59d824ff13aec180c8515c0e33"
+}
+
 seal @raw-autotune.evidence.spatial-aq-contract-audit/1 {
     state verified
     hash "sha256:56d33ebd508fe086e7f39788f49e3c1cb3378209b007ce472a71c7aef4ccc1bb"
@@ -2285,6 +2319,11 @@ seal @raw-autotune.evidence.yunet-lege-gpu-cpu-probe/1 {
 seal @raw-autotune.gui.merge/1 {
     state completed
     hash "sha256:9956f083f4c92666f791b0a527bb8215f6f96ab37e1f6fe04c853dbeac65f784"
+}
+
+seal @raw-autotune.milestone.absorb-openarc/1 {
+    state active
+    hash "sha256:67184f20109512dbee775a90c74f72997abaa59173d6efab353b260109165cef"
 }
 
 seal @raw-autotune.observation.bundled-huesatmap-is-unpaired-uninterpolated-and-unchecked/1 {
@@ -3130,6 +3169,11 @@ seal @raw-autotune.work.phase-4-backlit-scene-lighting-wiring/5 {
 seal @raw-autotune.work.port-c5-illuminant-estimator/1 {
     state completed
     hash "sha256:a74e90486961c74791853c7fcad251d455e6228896f8b06bf14aab708db4ab38"
+}
+
+seal @raw-autotune.work.port-source-fidelity-rules/1 {
+    state completed
+    hash "sha256:506d193e0aab6521fb201c32be5e17c384bba08420e45c37265470a4d9a8ac4c"
 }
 
 seal @raw-autotune.work.profiled-purple-sky-experiment/1 {

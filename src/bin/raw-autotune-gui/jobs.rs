@@ -10,7 +10,9 @@
 //!
 //! The batch runs on its own thread, so viewer previews never queue behind
 //! it. Non-RAW files keep [`batch_thread_count`] in flight: while one file
-//! sits in the encoder's serial phases, the next is already decoding. RAW
+//! sits in the encoder's serial phases, the next is already decoding. They
+//! are decoded at their own depth, channels and colour space by
+//! [`crate::source`], and already-compressed stills are copied unchanged. RAW
 //! files then go through [`raw_autotune::run_jobs`] — the same batch the
 //! command line runs, with its memory-planned concurrency, noise pooling and
 //! summary, and the advanced options applied — so a RAW developed here is
@@ -30,26 +32,19 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageEncoder, RgbImage};
+use image::{DynamicImage, ImageDecoder, RgbImage};
 use liminalkit_raster::Bitmap;
 
 use raw_autotune::batch::{BatchEvent, CancelToken};
-use raw_autotune::{InputJob, JxlSettings, OutputFormat, RenderOptions, RunOptions};
+use raw_autotune::{InputJob, OutputFormat, RenderOptions, RunOptions};
 
 use crate::metadata::{self, Metadata};
+use crate::source::{self, Disposition};
 
 /// Ordinary raster extensions decoded with the `image` crate.
 pub const RASTER_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "tif", "tiff", "webp", "bmp", "gif", "qoi",
 ];
-
-/// HEVC-based stills decoded with still265 (bpg-rs): HEIC/HEIF (phones,
-/// `hif` from Canon/Fujifilm bodies) and BPG.
-pub const HEVC_EXTENSIONS: &[&str] = &["heic", "heif", "hif", "bpg"];
-
-/// Decodes larger than this are refused rather than risking an allocation
-/// the machine cannot satisfy (a corrupt header can claim anything).
-const MAX_DECODE_PIXELS: u64 = 200_000_000;
 
 /// Browser tiles show 200px; a little headroom for HiDPI.
 const THUMB_SIDE: u32 = 256;
@@ -57,10 +52,6 @@ const THUMB_SIDE: u32 = 256;
 /// The viewer zooms to 8x; 1920px stays crisp at 2x on a 1080p canvas
 /// without costing much to downscale.
 const PREVIEW_SIDE: u32 = 1920;
-
-/// A JPEG `APP1` segment holds at most 65533 payload bytes, six of which
-/// are the `Exif\0\0` marker.
-const MAX_JPEG_EXIF: usize = 65_527;
 
 /// Decoded 8-bit RGB pixels plus dimensions.
 #[derive(Debug, Clone, Default)]
@@ -174,6 +165,9 @@ pub enum WorkerEvent {
         output: PathBuf,
         input_bytes: u64,
         output_bytes: u64,
+        /// Why the output is not a plain encode, when it is not: see
+        /// [`ItemDone::note`].
+        note: Option<String>,
     },
     FileError {
         path: PathBuf,
@@ -227,8 +221,11 @@ pub fn is_raw(path: &Path) -> bool {
     raw_autotune::is_supported_raw(path)
 }
 
+/// Everything the browser lists: RAW files, rasters the `image` crate
+/// decodes, and already-compressed stills, which a batch copies unchanged
+/// ([`source::is_passthrough`]).
 pub fn is_supported_image(path: &Path) -> bool {
-    is_raw(path) || extension_in(path, RASTER_EXTENSIONS) || extension_in(path, HEVC_EXTENSIONS)
+    is_raw(path) || extension_in(path, RASTER_EXTENSIONS) || source::is_passthrough(path)
 }
 
 /// JPEG companions from camera RAW+JPEG mode: a `.jpg`/`.jpeg` whose
@@ -445,8 +442,10 @@ pub fn spawn_tree_scan(
 /// Decode one file to full-resolution, upright RGB8 plus its metadata.
 ///
 /// RAW files go through raw-autotune's deterministic automatic pipeline;
-/// HEIC/HEIF and BPG through still265; everything else through the `image`
-/// crate, with a mild automatic level stretch applied when `autotune` is on.
+/// everything else through the `image` crate, with a mild automatic level
+/// stretch applied when `autotune` is on. This is the display path: a batch
+/// encodes non-RAW files through [`source::load`], which narrows nothing.
+#[cfg(test)]
 pub fn decode_full(path: &Path, autotune: bool) -> Result<Decoded, String> {
     decode_full_with(path, autotune, None)
 }
@@ -518,22 +517,9 @@ fn develop_raw(path: &Path, render: Option<&RenderOptions>) -> Result<Decoded, S
     })
 }
 
-/// Decode any non-RAW file from memory, picking the decoder by content.
+/// Decode any non-RAW file from memory to RGB8.
 fn decode_bytes(bytes: &[u8]) -> Result<Decoded, String> {
-    if metadata::is_bpg(bytes) {
-        decode_bpg(bytes)
-    } else if metadata::is_heif(bytes) {
-        decode_heif(bytes)
-    } else {
-        decode_raster(bytes)
-    }
-}
-
-fn check_pixels(width: u64, height: u64) -> Result<(), String> {
-    if width == 0 || height == 0 || width.saturating_mul(height) > MAX_DECODE_PIXELS {
-        return Err(format!("unsupported image size {width}×{height}"));
-    }
-    Ok(())
+    decode_raster(bytes)
 }
 
 fn decode_raster(bytes: &[u8]) -> Result<Decoded, String> {
@@ -565,54 +551,15 @@ fn decode_raster(bytes: &[u8]) -> Result<Decoded, String> {
     Ok(Decoded { image, meta })
 }
 
-fn decoded_from_output(output: still265::DecodeOutput) -> Result<DecodedRgb, String> {
-    let image = DecodedRgb {
-        width: output.width,
-        height: output.height,
-        data: output.data,
-    };
-    if !image.is_consistent() {
-        return Err("decoder returned a truncated image".to_owned());
+/// Decodes larger than this are refused rather than risking an allocation
+/// the machine cannot satisfy (a corrupt header can claim anything).
+const MAX_DECODE_PIXELS: u64 = 200_000_000;
+
+fn check_pixels(width: u64, height: u64) -> Result<(), String> {
+    if width == 0 || height == 0 || width.saturating_mul(height) > MAX_DECODE_PIXELS {
+        return Err(format!("unsupported image size {width}×{height}"));
     }
-    Ok(image)
-}
-
-fn decode_heif(bytes: &[u8]) -> Result<Decoded, String> {
-    let info =
-        still265::get_heic_image_info(bytes).map_err(|e| format!("could not read HEIC: {e}"))?;
-    check_pixels(u64::from(info.width), u64::from(info.height))?;
-    let output = still265::decode_heic(bytes, still265::PixelLayout::Rgb8)
-        .map_err(|e| format!("HEIC decode failed: {e}"))?;
-    let image = decoded_from_output(output)?;
-    let mut meta = metadata::heif_metadata(bytes);
-    // still265 applies the container's rotation and mirror properties, so
-    // the pixels are already upright whatever the EXIF says.
-    meta.normalize(image.width, image.height, true);
-    Ok(Decoded { image, meta })
-}
-
-fn decode_bpg(bytes: &[u8]) -> Result<Decoded, String> {
-    let info =
-        still265::ImageInfo::from_bytes(bytes).map_err(|e| format!("could not read BPG: {e}"))?;
-    check_pixels(u64::from(info.width), u64::from(info.height))?;
-    let limits = still265::Limits {
-        max_pixels: Some(MAX_DECODE_PIXELS),
-        ..Default::default()
-    };
-    let output = still265::DecoderConfig::new()
-        .decode_request(bytes)
-        .with_output_layout(still265::PixelLayout::Rgb8)
-        .with_limits(&limits)
-        .decode()
-        .map_err(|e| format!("BPG decode failed: {e}"))?;
-    let image = decoded_from_output(output)?;
-    let mut meta = metadata::bpg_metadata(bytes);
-    // BPG has no orientation field: bpgenc keeps the camera's EXIF
-    // orientation beside unrotated pixels, so honour it here.
-    let orientation = meta.exif.as_deref().map_or(1, metadata::exif_orientation);
-    let image = orient(image, orientation);
-    meta.normalize(image.width, image.height, orientation != 1);
-    Ok(Decoded { image, meta })
+    Ok(())
 }
 
 /// Turn pixels upright for an EXIF orientation (1..=8).
@@ -755,12 +702,23 @@ fn for_display(decoded: Decoded, side: u32, resample: Resample, levels: bool) ->
     image
 }
 
+/// Already-compressed stills are listed and copied, but nothing here
+/// decodes them, so they have no tile or preview; say so instead of
+/// reporting a decode failure.
+fn no_preview_for_passthrough(path: &Path) -> Result<(), String> {
+    match source::passthrough_kind(path) {
+        Some(kind) => Err(format!("{kind} — copied unchanged, no preview")),
+        None => Ok(()),
+    }
+}
+
 /// A browser tile: upright, sRGB, at most [`THUMB_SIDE`] on its long edge.
 ///
 /// JPEGs (and RAW files, through the camera's embedded JPEG preview) decode
 /// at reduced DCT scale; everything else decodes in full and downscales.
 /// Thumbnails never run the (slow) RAW developer.
 pub fn thumbnail(path: &Path) -> Result<DecodedRgb, String> {
+    no_preview_for_passthrough(path)?;
     let decoded = if is_raw(path) {
         raw_thumbnail(path)?
     } else {
@@ -776,6 +734,7 @@ pub fn preview_with(
     autotune: bool,
     render: Option<&RenderOptions>,
 ) -> Result<DecodedRgb, String> {
+    no_preview_for_passthrough(path)?;
     let raw = is_raw(path);
     let decoded = match (raw, autotune) {
         (true, true) => decode_full_with(path, true, render)?,
@@ -891,129 +850,110 @@ pub fn bitmap_from_decoded(decoded: &DecodedRgb) -> Bitmap {
 
 // --- encoding -------------------------------------------------------------------
 
-/// Encode one decoded image into `output_dir`. Returns the output path and
-/// its size in bytes.
-///
-/// Unless `strip_metadata` is set, the source's EXIF travels in an `Exif`
-/// box (JPEG-XL) or `APP1` segment (JPEG), and its XMP in an `xml ` box or
-/// XMP `APP1`; the output file also inherits the source's modification
-/// time, so photo managers that sort by file date keep their order.
-pub fn encode_one(
-    decoded: Decoded,
+/// One finished batch file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemDone {
+    pub output: PathBuf,
+    pub input_bytes: u64,
+    pub output_bytes: u64,
+    /// Anything the user did not ask for but should know: the original was
+    /// copied instead of encoded, or the encode was forced lossless.
+    pub note: Option<String>,
+}
+
+/// Write encoded `bytes` for `source` into `output_dir`. Returns the output
+/// path. The output inherits the source's modification time when
+/// `keep_mtime` is set, so photo managers that sort by file date keep their
+/// order.
+fn write_output(
     source: &Path,
-    config: &EncodeConfig,
     output_dir: &Path,
-) -> Result<(PathBuf, u64), String> {
-    let Decoded { mut image, meta } = decoded;
-    let keep = !config.strip_metadata;
+    extension: &str,
+    bytes: &[u8],
+    keep_mtime: bool,
+) -> Result<PathBuf, String> {
     let stem = source
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("image");
-    let (extension, bytes) = match config.format {
-        OutputFormat::Jxl => {
-            // JPEG-XL output is signalled as sRGB (the lossy path accepts
-            // nothing else), so pixels in another colour space — Display P3
-            // phone photos, Adobe RGB camera JPEGs — are converted rather
-            // than mis-tagged.
-            if let Some(icc) = &meta.icc {
-                metadata::convert_to_srgb(&mut image.data, icc);
-            }
-            // The library's encoder, so the speed, lossless effort and
-            // fallback set under Advanced apply here too. 8-bit sources stay
-            // 8-bit: widening by 257 and narrowing back is exact.
-            let settings = JxlSettings {
-                quality: config.quality.clamp(1.0, 100.0).round() as u8,
-                bit_depth: 8,
-                ..config.raw.jxl
-            };
-            let exif = meta
-                .exif
-                .as_ref()
-                .filter(|e| keep && metadata::is_tiff_blob(e))
-                .cloned();
-            let wide: Vec<u16> = image.data.iter().map(|&v| u16::from(v) * 257).collect();
-            let mut encoded =
-                raw_autotune::encode_jxl(image.width, image.height, &wide, &settings, exif)
-                    .map_err(|e| format!("{e:#}"))?;
-            if keep && let Some(xmp) = &meta.xmp {
-                metadata::append_jxl_xmp(&mut encoded, xmp);
-            }
-            ("jxl", encoded)
-        }
-        OutputFormat::Jpeg => {
-            let quality = config.quality.clamp(1.0, 100.0).round() as u8;
-            let mut buf = Vec::new();
-            let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality);
-            // The pixels stay in the source colour space, so its profile always
-            // travels: stripping metadata must never shift colours.
-            if let Some(icc) = &meta.icc {
-                let _ = encoder.set_icc_profile(icc.clone());
-            }
-            if keep && let Some(exif) = meta.exif.as_ref().filter(|e| e.len() <= MAX_JPEG_EXIF) {
-                let _ = encoder.set_exif_metadata(exif.clone());
-            }
-            encoder
-                .write_image(
-                    &image.data,
-                    image.width,
-                    image.height,
-                    image::ExtendedColorType::Rgb8,
-                )
-                .map_err(|e| format!("JPEG encode failed: {e}"))?;
-            if keep && let Some(xmp) = &meta.xmp {
-                metadata::insert_jpeg_xmp(&mut buf, xmp);
-            }
-            ("jpg", buf)
-        }
-        OutputFormat::Png => {
-            let mut buf = Vec::new();
-            let mut encoder = image::codecs::png::PngEncoder::new(&mut buf);
-            if let Some(icc) = &meta.icc {
-                let _ = encoder.set_icc_profile(icc.clone());
-            }
-            if keep && let Some(exif) = meta.exif.as_ref().filter(|e| metadata::is_tiff_blob(e)) {
-                let _ = encoder.set_exif_metadata(exif.clone());
-            }
-            encoder
-                .write_image(
-                    &image.data,
-                    image.width,
-                    image.height,
-                    image::ExtendedColorType::Rgb8,
-                )
-                .map_err(|e| format!("PNG encode failed: {e}"))?;
-            ("png", buf)
-        }
-        OutputFormat::Tiff => {
-            // `image`'s TIFF encoder carries the ICC profile but has no EXIF
-            // IFD; RAW sources get the library's full TIFF writer instead.
-            let mut buf = Cursor::new(Vec::new());
-            let mut encoder = image::codecs::tiff::TiffEncoder::new(&mut buf);
-            if let Some(icc) = &meta.icc {
-                let _ = encoder.set_icc_profile(icc.clone());
-            }
-            encoder
-                .write_image(
-                    &image.data,
-                    image.width,
-                    image.height,
-                    image::ExtendedColorType::Rgb8,
-                )
-                .map_err(|e| format!("TIFF encode failed: {e}"))?;
-            ("tif", buf.into_inner())
-        }
-    };
     let (output, mut file) = claim_output(output_dir, stem, extension)?;
-    if let Err(e) = std::io::Write::write_all(&mut file, &bytes) {
+    if let Err(e) = std::io::Write::write_all(&mut file, bytes) {
         drop(file);
         let _ = std::fs::remove_file(&output);
         return Err(format!("cannot write output: {e}"));
     }
-    if keep && let Ok(modified) = std::fs::metadata(source).and_then(|m| m.modified()) {
+    if keep_mtime && let Ok(modified) = std::fs::metadata(source).and_then(|m| m.modified()) {
         let _ = file.set_modified(modified);
     }
-    Ok((output, bytes.len() as u64))
+    Ok(output)
+}
+
+/// Whether two folders are the same place on disk.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// Copy `item`'s file into its output folder byte for byte, under its own
+/// name and modification time: the outcome for already-compressed stills and
+/// for sources the chosen output cannot carry. `reason` ends the sentence
+/// "copied unchanged: …".
+///
+/// A byte copy carries the file's metadata with it, so it is refused when
+/// the job strips metadata: leaving a file out is recoverable, publishing a
+/// location that was meant to be removed is not.
+fn keep_original(
+    item: &BatchItem,
+    config: &EncodeConfig,
+    input_bytes: u64,
+    reason: &str,
+) -> Result<ItemDone, String> {
+    if config.strip_metadata {
+        return Err(format!(
+            "not copied: {reason}, and an unchanged copy would keep the metadata this job strips"
+        ));
+    }
+    let source_dir = item.path.parent().unwrap_or_else(|| Path::new(""));
+    if same_folder(source_dir, &item.output_dir) {
+        return Ok(ItemDone {
+            output: item.path.clone(),
+            input_bytes,
+            output_bytes: input_bytes,
+            note: Some(format!("left in place: {reason}")),
+        });
+    }
+    let stem = item
+        .path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("image");
+    let extension = item
+        .path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("bin");
+    let (output, mut file) = claim_output(&item.output_dir, stem, extension)?;
+    let copied = std::fs::File::open(&item.path)
+        .and_then(|mut source| std::io::copy(&mut source, &mut file));
+    let output_bytes = match copied {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            drop(file);
+            let _ = std::fs::remove_file(&output);
+            return Err(format!("cannot copy the original: {e}"));
+        }
+    };
+    if let Ok(modified) = std::fs::metadata(&item.path).and_then(|m| m.modified()) {
+        let _ = file.set_modified(modified);
+    }
+    Ok(ItemDone {
+        output,
+        input_bytes,
+        output_bytes,
+        note: Some(format!("copied unchanged: {reason}")),
+    })
 }
 
 /// Claim `<stem>.<extension>` in `output_dir`, or `<stem>-2`, `-3`… when
@@ -1073,12 +1013,53 @@ fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
         .unwrap_or_else(|panic| Err(format!("decoder crashed: {}", panic_message(&*panic))))
 }
 
-/// Decode and encode one batch file: `(output, input bytes, output bytes)`.
-fn process_item(item: &BatchItem, config: &EncodeConfig) -> Result<(PathBuf, u64, u64), String> {
+/// Decode and encode one non-RAW batch file.
+///
+/// An already-compressed still is copied unchanged without being read as an
+/// image. Anything else is decoded at its own depth, channels and colour
+/// space and encoded without narrowing any of them; where the chosen output
+/// cannot carry the source, the original is copied instead. Unless
+/// `strip_metadata` is set, the source's EXIF travels in an `Exif` box (JPEG
+/// XL) or `APP1` segment (JPEG), its XMP in an `xml ` box or XMP `APP1`, and
+/// the output inherits the source's modification time.
+pub fn process_item(item: &BatchItem, config: &EncodeConfig) -> Result<ItemDone, String> {
     let input_bytes = std::fs::metadata(&item.path).map_or(0, |m| m.len());
-    let decoded = decode_full(&item.path, config.autotune)?;
-    let (output, output_bytes) = encode_one(decoded, &item.path, config, &item.output_dir)?;
-    Ok((output, input_bytes, output_bytes))
+    if let Some(kind) = source::passthrough_kind(&item.path) {
+        let reason = format!("{kind} is already compressed");
+        return keep_original(item, config, input_bytes, &reason);
+    }
+    let mut decoded = source::load(&read_file(&item.path)?)?;
+    if config.autotune {
+        source::auto_levels(&mut decoded.samples);
+    }
+    let request = source::EncodeRequest {
+        format: config.format,
+        quality: config.quality,
+        keep_metadata: !config.strip_metadata,
+        jxl: &config.raw.jxl,
+    };
+    match source::encode(decoded, &request)? {
+        Disposition::Encoded {
+            extension,
+            bytes,
+            note,
+        } => {
+            let output = write_output(
+                &item.path,
+                &item.output_dir,
+                extension,
+                &bytes,
+                !config.strip_metadata,
+            )?;
+            Ok(ItemDone {
+                output,
+                input_bytes,
+                output_bytes: bytes.len() as u64,
+                note,
+            })
+        }
+        Disposition::KeepOriginal(reason) => keep_original(item, config, input_bytes, &reason),
+    }
 }
 
 /// Run one batch: non-RAW files first, then RAW files.
@@ -1120,11 +1101,12 @@ fn run_batch(
                 path: item.path.clone(),
             });
             let event = match guarded(|| process_item(item, config)) {
-                Ok((output, input_bytes, output_bytes)) => WorkerEvent::FileDone {
+                Ok(done) => WorkerEvent::FileDone {
                     path: item.path.clone(),
-                    output,
-                    input_bytes,
-                    output_bytes,
+                    output: done.output,
+                    input_bytes: done.input_bytes,
+                    output_bytes: done.output_bytes,
+                    note: done.note,
                 },
                 Err(message) => WorkerEvent::FileError {
                     path: item.path.clone(),
@@ -1226,6 +1208,7 @@ fn run_raw_batch(
                         input_bytes: std::fs::metadata(input).map_or(0, |m| m.len()),
                         output_bytes: std::fs::metadata(&output).map_or(0, |m| m.len()),
                         output,
+                        note: None,
                     }
                 }
                 Err(error) => WorkerEvent::FileError {
@@ -1562,6 +1545,7 @@ pub fn spawn_worker() -> (
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::ImageEncoder;
 
     fn synthetic_png(dir: &Path, name: &str) -> PathBuf {
         let mut img = RgbImage::new(64, 48);
@@ -1595,6 +1579,15 @@ mod tests {
             strip_metadata: false,
             raw: Arc::new(RunOptions::default()),
         }
+    }
+
+    /// One file through the batch path, as a batch worker runs it.
+    fn encode(source: &Path, config: &EncodeConfig, output_dir: &Path) -> ItemDone {
+        let item = BatchItem {
+            path: source.to_path_buf(),
+            output_dir: output_dir.to_path_buf(),
+        };
+        process_item(&item, config).expect("the file must encode")
     }
 
     /// A minimal big-endian EXIF block: IFD0 {Make "Cam", Orientation 6}.
@@ -1643,11 +1636,167 @@ mod tests {
     }
 
     #[test]
-    fn heic_and_bpg_files_are_listed() {
-        assert!(is_supported_image(Path::new("a/IMG_0001.HEIC")));
-        assert!(is_supported_image(Path::new("a/shot.hif")));
-        assert!(is_supported_image(Path::new("a/photo.bpg")));
+    fn already_compressed_stills_are_listed_for_passthrough() {
+        for name in [
+            "a/IMG_0001.HEIC",
+            "a/shot.hif",
+            "a/photo.bpg",
+            "a/x.jxl",
+            "a/y.AVIF",
+        ] {
+            let path = Path::new(name);
+            assert!(is_supported_image(path), "{name} must be listed");
+            assert!(
+                source::is_passthrough(path),
+                "{name} must be copied, not decoded"
+            );
+            let error = thumbnail(path).expect_err("nothing decodes a passthrough file");
+            assert!(error.contains("copied unchanged"), "{error}");
+        }
         assert!(!is_supported_image(Path::new("a/notes.txt")));
+        assert!(!source::is_passthrough(Path::new("a/photo.jpg")));
+    }
+
+    /// A file that is no image at all under a passthrough name: if anything
+    /// tried to decode it, the test would fail on the decode.
+    fn opaque_file(dir: &Path, name: &str) -> (PathBuf, Vec<u8>) {
+        let bytes: Vec<u8> = (0..4_099u32).map(|i| (i * 31 % 251) as u8).collect();
+        let path = dir.join(name);
+        std::fs::write(&path, &bytes).expect("fixture must write");
+        (path, bytes)
+    }
+
+    #[test]
+    fn passthrough_copies_jxl_and_avif_byte_for_byte() {
+        let dir = scratch_dir("passthrough-copy");
+        let out = dir.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        for (name, kind) in [("a.jxl", "JPEG XL"), ("b.AVIF", "AVIF"), ("c.heic", "HEIC")] {
+            let (path, bytes) = opaque_file(&dir, name);
+            let stamp =
+                std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+            std::fs::File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(stamp))
+                .expect("fixture mtime");
+            // Whatever the output format, the file is copied, not re-encoded.
+            for jpeg_xl in [true, false] {
+                let done = encode(&path, &config(jpeg_xl, 60.0, true), &out);
+                assert_eq!(std::fs::read(&done.output).expect("read"), bytes, "{name}");
+                assert_eq!(done.output_bytes, bytes.len() as u64);
+                assert_eq!(
+                    done.output.extension(),
+                    path.extension(),
+                    "{name} keeps its name"
+                );
+                let note = done.note.expect("a copy says it is a copy");
+                assert!(
+                    note.starts_with("copied unchanged") && note.contains(kind),
+                    "{note}"
+                );
+                assert_eq!(
+                    std::fs::metadata(&done.output)
+                        .and_then(|m| m.modified())
+                        .expect("mtime"),
+                    stamp
+                );
+            }
+            assert_eq!(
+                std::fs::read(&path).expect("source"),
+                bytes,
+                "the source is untouched"
+            );
+        }
+    }
+
+    #[test]
+    fn passthrough_never_overwrites_and_leaves_a_file_in_its_own_folder_alone() {
+        let dir = scratch_dir("passthrough-names");
+        let out = dir.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        let (path, bytes) = opaque_file(&dir, "shot.jxl");
+        let first = encode(&path, &config(true, 60.0, false), &out);
+        let second = encode(&path, &config(true, 60.0, false), &out);
+        assert_eq!(
+            first.output.file_name().and_then(|n| n.to_str()),
+            Some("shot.jxl")
+        );
+        assert_eq!(
+            second.output.file_name().and_then(|n| n.to_str()),
+            Some("shot-2.jxl")
+        );
+        // Output folder == source folder: no `shot-2.jxl` beside the source.
+        let in_place = encode(&path, &config(true, 60.0, false), &dir);
+        assert_eq!(in_place.output, path);
+        assert!(
+            in_place
+                .note
+                .is_some_and(|note| note.starts_with("left in place"))
+        );
+        assert!(!dir.join("shot-2.jxl").exists());
+        assert_eq!(std::fs::read(&path).expect("source"), bytes);
+    }
+
+    #[test]
+    fn passthrough_is_refused_when_the_job_strips_metadata() {
+        let dir = scratch_dir("passthrough-strip");
+        let out = dir.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        let (path, _) = opaque_file(&dir, "gps.heic");
+        let item = BatchItem {
+            path,
+            output_dir: out.clone(),
+        };
+        let stripping = EncodeConfig {
+            strip_metadata: true,
+            ..config(true, 60.0, false)
+        };
+        let error = process_item(&item, &stripping).expect_err("a copy would keep the metadata");
+        assert!(error.contains("metadata"), "{error}");
+        assert!(!out.join("gps.heic").exists(), "nothing may be written");
+    }
+
+    #[test]
+    fn passthrough_keeps_the_original_when_the_output_cannot_carry_the_source() {
+        // A PNG whose transparency is in use, sent to JPEG: the original
+        // goes to the output whole rather than losing its alpha.
+        let dir = scratch_dir("passthrough-alpha");
+        let out = dir.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        let image = image::RgbaImage::from_fn(24, 24, |x, y| {
+            image::Rgba([x as u8, y as u8, 9, if x < 12 { 255 } else { 40 }])
+        });
+        let path = dir.join("logo.png");
+        image.save(&path).expect("fixture must save");
+        let bytes = std::fs::read(&path).expect("read");
+        let done = encode(&path, &config(false, 90.0, false), &out);
+        assert_eq!(
+            done.output.file_name().and_then(|n| n.to_str()),
+            Some("logo.png")
+        );
+        assert_eq!(std::fs::read(&done.output).expect("read"), bytes);
+        assert!(done.note.is_some_and(|note| note.contains("transparency")));
+        // The same file to JPEG XL is encoded, with its alpha.
+        let done = encode(&path, &config(true, 60.0, false), &out);
+        assert_eq!(
+            done.output.extension().and_then(|e| e.to_str()),
+            Some("jxl")
+        );
+        let encoded = std::fs::read(&done.output).expect("read");
+        let parsed = jxl_oxide::JxlImage::read_with_defaults(encoded.as_slice()).expect("jxl");
+        assert_eq!(parsed.pixel_format(), jxl_oxide::PixelFormat::Rgba);
+    }
+
+    #[test]
+    fn source_fidelity_the_batch_stretch_is_the_preview_stretch_on_8_bit_rgb() {
+        let mut preview: Vec<u8> = (0..3 * 4_096u32)
+            .map(|i| (40 + i * 7 % 150) as u8)
+            .collect();
+        let mut batch = source::Samples::Rgb8(preview.clone());
+        auto_levels(&mut preview);
+        source::auto_levels(&mut batch);
+        assert_eq!(batch, source::Samples::Rgb8(preview));
     }
 
     #[test]
@@ -1774,16 +1923,14 @@ mod tests {
         let dir = scratch_dir("jxl-exif");
         let src = rotated_jpeg(&dir);
         let out = dir.join("out");
-        let full = decode_full(&src, false).expect("decode");
-        let (kept, _) =
-            encode_one(full.clone(), &src, &config(true, 60.0, false), &out).expect("encode");
+        let kept = encode(&src, &config(true, 60.0, false), &out).output;
         let bytes = std::fs::read(&kept).expect("read");
         assert!(memchr::memmem::find(&bytes, b"Exif").is_some());
         let stripped_config = EncodeConfig {
             strip_metadata: true,
             ..config(true, 60.0, false)
         };
-        let (stripped, _) = encode_one(full, &src, &stripped_config, &out).expect("encode");
+        let stripped = encode(&src, &stripped_config, &out).output;
         let bytes = std::fs::read(&stripped).expect("read");
         assert!(memchr::memmem::find(&bytes, b"Exif").is_none());
     }
@@ -1792,9 +1939,11 @@ mod tests {
     fn jpeg_batch_encode_writes_file() {
         let dir = scratch_dir("jpeg");
         let src = synthetic_png(&dir, "src.png");
-        let full = decode_full(&src, true).expect("raster must decode");
-        let (output, size) = encode_one(full, &src, &config(false, 60.0, true), &dir.join("out"))
-            .expect("jpeg must encode");
+        let ItemDone {
+            output,
+            output_bytes: size,
+            ..
+        } = encode(&src, &config(false, 60.0, true), &dir.join("out"));
         assert_eq!(output.extension().and_then(|e| e.to_str()), Some("jpg"));
         assert!(output.is_file());
         assert_eq!(std::fs::metadata(&output).expect("stat").len(), size);
@@ -1805,15 +1954,14 @@ mod tests {
     fn an_existing_output_gets_a_suffix_instead_of_an_overwrite() {
         let dir = scratch_dir("dedupe");
         let src = synthetic_png(&dir, "src.png");
-        let full = decode_full(&src, true).expect("raster must decode");
         let out = dir.join("out");
         let _ = std::fs::remove_dir_all(&out);
         let cfg = config(false, 80.0, false);
-        let (first, _) = encode_one(full.clone(), &src, &cfg, &out).expect("first must encode");
+        let first = encode(&src, &cfg, &out).output;
         assert_eq!(first.file_name().and_then(|n| n.to_str()), Some("src.jpg"));
         // A same-stem sibling (`src.jpg` beside `src.png`) and a re-run both
         // meet the existing file.
-        let (second, _) = encode_one(full, &src, &cfg, &out).expect("second must encode");
+        let second = encode(&src, &cfg, &out).output;
         assert_eq!(
             second.file_name().and_then(|n| n.to_str()),
             Some("src-2.jpg")
@@ -2093,9 +2241,7 @@ mod tests {
     fn jxl_batch_encode_writes_file() {
         let dir = scratch_dir("jxl");
         let src = synthetic_png(&dir, "src.png");
-        let full = decode_full(&src, true).expect("raster must decode");
-        let (output, _) = encode_one(full, &src, &config(true, 60.0, true), &dir.join("out"))
-            .expect("jxl must encode");
+        let output = encode(&src, &config(true, 60.0, true), &dir.join("out")).output;
         assert_eq!(output.extension().and_then(|e| e.to_str()), Some("jxl"));
         assert!(output.is_file());
         assert!(std::fs::metadata(&output).expect("stat").len() > 100);

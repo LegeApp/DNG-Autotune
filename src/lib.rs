@@ -17,7 +17,8 @@
 //!   [`CancelToken`].
 //! * [`render_file`] / [`render_file_rgb16`] — develop into memory, with the
 //!   EXIF and ICC an encoder needs, and write nothing.
-//! * [`encode_jxl`] — the JPEG XL encoder the writer uses, on your own pixels.
+//! * [`encode_jxl`] — the JPEG XL encoder the writer uses, on your own pixels;
+//!   [`encode_jxl_pixels`] for greyscale, alpha, or a declared wide-gamut space.
 //!
 //! Decoder panics are caught at every entry point and returned as errors.
 //!
@@ -89,7 +90,9 @@ pub use api::{
 pub use batch::{BatchEvent, BatchOutcome, CancelToken, run_batch, run_jobs};
 pub use cli::run_options_from_args;
 pub use files::{is_supported_raw, is_supported_raw_extension};
-pub use metadata::encode_jxl;
+pub use metadata::{
+    JxlColorSpace, JxlPixels, encode_jxl, encode_jxl_pixels, jxl_requires_lossless,
+};
 pub use types::{
     BatchSummary, InputJob, JpegSettings, JpegSubsampling, JxlFallback, JxlSettings, JxlSpeed,
     OutputFormat, Preset, ProcessReport, RunOptions,

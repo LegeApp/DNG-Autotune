@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased — OpenArc folded in
+
+OpenArc is retired and what it still had over this project comes here
+(milestone `raw-autotune.milestone.absorb-openarc`). Its archive container
+does not: an LZMA2 tar of JPEG XL files saves almost nothing.
+
+### Non-RAW sources keep what they carry
+
+The GUI's non-RAW encode path decoded everything to 8-bit RGB, converted any
+profile to sRGB and had no alpha path, so a 16-bit TIFF lost its depth, a
+Display P3 photo was clipped and a transparent PNG lost its transparency.
+`src/bin/raw-autotune-gui/source.rs` now decodes each source at its own depth
+and channel count, with rules ported from OpenArc's `image_source.rs`:
+
+- 16-bit sources encode at 16 bits in JPEG XL, PNG and TIFF.
+- Greyscale stays one channel (lossless in JPEG XL, whose lossy track is
+  RGB-only).
+- A fully opaque alpha channel is dropped; alpha in use is encoded as a JPEG
+  XL extra channel. OpenArc stored such files unchanged because jpxl could
+  not encode alpha then; it can now.
+- Colour profiles are classified by what they do to probe colours. sRGB
+  re-issues encode as they are, a profile inside the sRGB gamut is converted
+  at the source depth, Display P3 and Rec.2020 are stored losslessly under
+  their own signalling.
+- Where the output cannot carry the source — JPEG and transparency, JPEG XL
+  and Adobe RGB or ProPhoto, a lossy Display P3 JPEG that lossless JPEG XL
+  would only enlarge — the original is copied unchanged and the tile says
+  `copied` with the reason.
+
+The library gains `encode_jxl_pixels` (`JxlPixels`, `JxlColorSpace`,
+`jxl_requires_lossless`) for greyscale, alpha and declared colour spaces.
+`encode_jxl` and every CLI output are unchanged. Measured by 14
+`source_fidelity` tests that decode the output with jxl-oxide: bit depth and
+channel layout from the header, alpha and lossless samples back exactly.
+
+### Already-compressed stills are copied, and still265 is gone
+
+`.jxl`, `.avif`, `.heic`/`.heif`/`.hif` and `.bpg` files are listed without a
+preview and copied byte for byte (5 `passthrough` tests, using files that are
+not images at all, so a decode attempt would fail them). A job that strips
+metadata refuses the copy rather than publish what it was asked to remove.
+
+The `still265` dependency is removed (owner ruling, 2026-11-28), and with it
+HEIC and BPG decoding and the GUI's HEIF/BPG metadata readers: 2 packages and
+their private dependencies leave the lock file, and the GUI binary no longer
+links GPL-2.0-or-later code.
+
 ## 0.2.0 — one repository: library, CLI and GUI, with JPEG XL output
 
 ### JXL Batch Studio becomes `raw-autotune-gui`

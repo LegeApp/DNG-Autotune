@@ -2,7 +2,7 @@
 name = "raw-autotune"
 version = "0.2.0"
 edition = "2024"
-# still265 (the GUI's HEIC/BPG decoder) declares rust-version 1.97.
+# The toolchain rust-toolchain.toml pins; the lints are fixed against it.
 rust-version = "1.97"
 description = "Deterministic automatic RAW developer: library, CLI and GUI, with JPEG, TIFF, PNG and JPEG XL output"
 license = "AGPL-3.0-or-later"
@@ -39,9 +39,6 @@ liminalkit-windowing = { path = "../liminalkit/crates/liminalkit-windowing" }
 liminalkit-ui = { path = "../liminalkit/crates/liminalkit-ui" }
 liminalkit-raster = { path = "../liminalkit/crates/liminalkit-raster" }
 liminalkit-text = { path = "../liminalkit/crates/liminalkit-text" }
-# Pure-Rust BPG + HEIC/HEIF decoder from still265, for non-RAW sources in the
-# GUI. GPL-2.0-or-later; see README.md for the effective licence.
-still265 = { path = "../still265/crates/still265", features = ["rayon"] }
 # Thumbnail-only JPEG decoding with DCT-domain downscaling.
 jpeg-decoder = { version = "0.3", default-features = false }
 # ICC colour conversion to sRGB for non-RAW sources.
@@ -78,9 +75,6 @@ name = "probe-scene-model"
 
 # Decoders the GUI runs per thumbnail/preview are unusably slow unoptimised;
 # keep them optimised even in `cargo run` dev builds.
-[profile.dev.package.still265]
-opt-level = 3
-
 [profile.dev.package.jpeg-decoder]
 opt-level = 3
 

@@ -13,6 +13,7 @@ mod fonts;
 mod jobs;
 mod metadata;
 mod places;
+mod source;
 
 fn main() {
     let config = liminalkit_windowing::WindowConfig::new("raw-autotune", 1360.0, 840.0)

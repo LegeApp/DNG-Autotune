@@ -219,34 +219,13 @@ dependencies = [
 
 [[package]]
 name = "archmage"
-version = "0.8.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0fb818f2e02ca08cc6416725044fadc84bcf5a96e2eb7ab103c966123667d86"
-dependencies = [
- "archmage-macros 0.8.9",
- "safe_unaligned_simd",
-]
-
-[[package]]
-name = "archmage"
 version = "0.9.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "802588500749f8792342d51afe283f42a7ab6baeb3c5334b62c3c48855a2ec20"
 dependencies = [
- "archmage-macros 0.9.28",
+ "archmage-macros",
  "safe_unaligned_simd",
  "winarm-cpufeatures",
-]
-
-[[package]]
-name = "archmage-macros"
-version = "0.8.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1886761e37995842cfbaf8c24d483e62d9b8c174254d29146f596d4d87efff2d"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]
@@ -1700,7 +1679,7 @@ name = "jpxl-core"
 version = "0.3.0"
 dependencies = [
  "jpxl-bitstream",
- "wide 0.7.33",
+ "wide",
 ]
 
 [[package]]
@@ -1720,7 +1699,7 @@ dependencies = [
  "jpxl-core",
  "jpxl-entropy",
  "rayon",
- "wide 0.7.33",
+ "wide",
 ]
 
 [[package]]
@@ -1730,7 +1709,7 @@ dependencies = [
  "jpxl-core",
  "jpxl-encode",
  "jpxl-entropy",
- "wide 0.7.33",
+ "wide",
 ]
 
 [[package]]
@@ -2060,7 +2039,7 @@ dependencies = [
 name = "liminalkit-raster"
 version = "0.6.0"
 dependencies = [
- "wide 0.7.33",
+ "wide",
 ]
 
 [[package]]
@@ -2108,7 +2087,7 @@ version = "0.6.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fe0e61c33d85bc56dcaf27cdf48ca32b8e34af7236584eb1d8a47316c49e0be1"
 dependencies = [
- "archmage 0.9.28",
+ "archmage",
  "bytemuck",
  "magetypes",
  "num-traits",
@@ -2168,7 +2147,7 @@ version = "0.9.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b3e01b6a29880b694607d95eb01da6bf71a291c545a560c5255c26e02a35413"
 dependencies = [
- "archmage 0.9.28",
+ "archmage",
  "rustversion",
 ]
 
@@ -3310,7 +3289,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "still265",
  "sysinfo",
  "walkdir",
 ]
@@ -3582,15 +3560,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "safe_arch"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42c6efa15875e6ecb39ca61fb0b0c1a40b84fac5a5ffe71eef7d1000c8eb3f5f"
-dependencies = [
- "bytemuck",
-]
-
-[[package]]
 name = "safe_unaligned_simd"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3840,16 +3809,6 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
-
-[[package]]
-name = "still265"
-version = "0.6.1"
-dependencies = [
- "archmage 0.8.9",
- "rayon",
- "safe_unaligned_simd",
- "wide 1.7.1",
-]
 
 [[package]]
 name = "strict-num"
@@ -4550,17 +4509,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ce5da8ecb62bcd8ec8b7ea19f69a51275e91299be594ea5cc6ef7819e16cd03"
 dependencies = [
  "bytemuck",
- "safe_arch 0.7.4",
-]
-
-[[package]]
-name = "wide"
-version = "1.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d920ac99c3c8edce110cb8d07dbb324d6d026011dce85b1e9355b70f0adacc4f"
-dependencies = [
- "bytemuck",
- "safe_arch 1.2.0",
+ "safe_arch",
 ]
 
 [[package]]

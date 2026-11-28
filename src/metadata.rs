@@ -599,12 +599,41 @@ pub fn encode_jxl(
         "JPEG XL input holds {} samples, expected {width}x{height}x3",
         rgb16.len()
     );
+    let encoder = jxl_encoder(
+        settings,
+        settings.is_lossless(),
+        jpxl::ColourSpace::Srgb,
+        exif,
+    )?;
+    let encoded = match settings.bit_depth {
+        8 => {
+            let rgb8: Vec<u8> = rgb16
+                .iter()
+                .map(|&value| ((value as u32 + 128) / 257) as u8)
+                .collect();
+            encoder.encode_rgb8(width, height, &rgb8)
+        }
+        16 => encoder.encode_rgb16(width, height, 16, rgb16),
+        other => anyhow::bail!("JPEG XL bit depth must be 8 or 16, not {other}"),
+    };
+    encoded.map_err(|error| anyhow::anyhow!("JPEG XL encode failed: {error}"))
+}
+
+/// The jpxl encoder for `settings`: a Part 2 container, the colour space
+/// declared in the image header, and either the lossless Modular track or the
+/// lossy search `settings` describes.
+fn jxl_encoder(
+    settings: &JxlSettings,
+    lossless: bool,
+    colour_space: jpxl::ColourSpace,
+    exif: Option<Vec<u8>>,
+) -> Result<jpxl::Encoder> {
     let mut encoder = jpxl::Encoder::new()
         .with_container(true)
-        .with_colour_space(jpxl::ColourSpace::Srgb)
+        .with_colour_space(colour_space)
         .with_lossless_effort(settings.lossless_effort)
         .map_err(|error| anyhow::anyhow!("invalid JPEG XL lossless effort: {error}"))?;
-    if !settings.is_lossless() {
+    if !lossless {
         encoder = encoder
             .with_effort(match settings.speed {
                 JxlSpeed::Fast => jpxl::Effort::Fast,
@@ -623,16 +652,139 @@ pub fn encode_jxl(
             .with_exif(exif)
             .map_err(|error| anyhow::anyhow!("JPEG XL encoder rejected EXIF metadata: {error}"))?;
     }
-    let encoded = match settings.bit_depth {
-        8 => {
-            let rgb8: Vec<u8> = rgb16
-                .iter()
-                .map(|&value| ((value as u32 + 128) / 257) as u8)
-                .collect();
-            encoder.encode_rgb8(width, height, &rgb8)
+    Ok(encoder)
+}
+
+/// Interleaved samples for [`encode_jxl_pixels`], in the shape the source
+/// itself has: nothing is widened, narrowed or given channels it lacks.
+///
+/// The 16-bit variants hold full-range samples (0..=65535).
+#[derive(Debug, Clone, Copy)]
+pub enum JxlPixels<'a> {
+    /// 8-bit greyscale, one sample per pixel.
+    Gray8(&'a [u8]),
+    /// 16-bit greyscale, one sample per pixel.
+    Gray16(&'a [u16]),
+    /// 8-bit RGB.
+    Rgb8(&'a [u8]),
+    /// 16-bit RGB.
+    Rgb16(&'a [u16]),
+    /// 8-bit RGB with straight (unassociated) alpha.
+    Rgba8(&'a [u8]),
+    /// 16-bit RGB with straight (unassociated) alpha.
+    Rgba16(&'a [u16]),
+}
+
+impl JxlPixels<'_> {
+    /// Samples per pixel: 1, 3 or 4.
+    pub const fn channels(&self) -> usize {
+        match self {
+            Self::Gray8(_) | Self::Gray16(_) => 1,
+            Self::Rgb8(_) | Self::Rgb16(_) => 3,
+            Self::Rgba8(_) | Self::Rgba16(_) => 4,
         }
-        16 => encoder.encode_rgb16(width, height, 16, rgb16),
-        other => anyhow::bail!("JPEG XL bit depth must be 8 or 16, not {other}"),
+    }
+
+    /// Bits per sample the stream declares: 8 or 16.
+    pub const fn bit_depth(&self) -> u8 {
+        match self {
+            Self::Gray8(_) | Self::Rgb8(_) | Self::Rgba8(_) => 8,
+            Self::Gray16(_) | Self::Rgb16(_) | Self::Rgba16(_) => 16,
+        }
+    }
+
+    /// Whether these are greyscale samples.
+    pub const fn is_gray(&self) -> bool {
+        matches!(self, Self::Gray8(_) | Self::Gray16(_))
+    }
+
+    const fn len(&self) -> usize {
+        match self {
+            Self::Gray8(s) | Self::Rgb8(s) | Self::Rgba8(s) => s.len(),
+            Self::Gray16(s) | Self::Rgb16(s) | Self::Rgba16(s) => s.len(),
+        }
+    }
+}
+
+/// The colour space [`encode_jxl_pixels`] declares in the image header. These
+/// are the spaces the encoder can signal without an ICC profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum JxlColorSpace {
+    /// IEC 61966-2-1 sRGB.
+    #[default]
+    Srgb,
+    /// Display P3: P3 primaries, D65, the sRGB transfer function.
+    DisplayP3,
+    /// Rec.2020 primaries, D65, the sRGB transfer function.
+    Rec2020,
+}
+
+impl JxlColorSpace {
+    /// A short name for messages.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Srgb => "sRGB",
+            Self::DisplayP3 => "Display P3",
+            Self::Rec2020 => "Rec.2020",
+        }
+    }
+}
+
+/// Whether [`encode_jxl_pixels`] writes these pixels losslessly whatever
+/// quality is asked for.
+///
+/// jpxl's lossy VarDCT path is defined on three sRGB channels: its XYB
+/// transform and its perceptual metric assume them. Greyscale therefore takes
+/// the lossless Modular track rather than being tripled into redundant RGB,
+/// and a wide-gamut space is stored untouched under its own signalling rather
+/// than being clipped to sRGB or mis-tagged.
+pub const fn jxl_requires_lossless(pixels: &JxlPixels<'_>, color_space: JxlColorSpace) -> bool {
+    pixels.is_gray() || !matches!(color_space, JxlColorSpace::Srgb)
+}
+
+/// Encode samples of any supported shape as a JPEG XL file in memory.
+///
+/// Where [`encode_jxl`] takes a 16-bit RGB render and `settings.bit_depth`
+/// chooses what to write, this takes the source's own samples and writes them
+/// at their own depth and channel count; `settings.bit_depth` is not read.
+/// Alpha is carried as an extra channel on the lossy and lossless tracks
+/// alike. See [`jxl_requires_lossless`] for the two cases that are lossless
+/// regardless of `settings.quality`.
+///
+/// `exif` is a bare TIFF blob, as for [`encode_jxl`].
+pub fn encode_jxl_pixels(
+    width: u32,
+    height: u32,
+    pixels: JxlPixels<'_>,
+    color_space: JxlColorSpace,
+    settings: &JxlSettings,
+    exif: Option<Vec<u8>>,
+) -> Result<Vec<u8>> {
+    let expected = width as usize * height as usize * pixels.channels();
+    anyhow::ensure!(
+        pixels.len() == expected,
+        "JPEG XL input holds {} samples, expected {width}x{height}x{}",
+        pixels.len(),
+        pixels.channels()
+    );
+    let lossless = settings.is_lossless() || jxl_requires_lossless(&pixels, color_space);
+    let encoder = jxl_encoder(
+        settings,
+        lossless,
+        match color_space {
+            JxlColorSpace::Srgb => jpxl::ColourSpace::Srgb,
+            JxlColorSpace::DisplayP3 => jpxl::ColourSpace::DisplayP3,
+            JxlColorSpace::Rec2020 => jpxl::ColourSpace::Rec2020,
+        },
+        exif,
+    )?;
+    let encoded = match pixels {
+        JxlPixels::Gray8(gray) => encoder.encode_gray8(width, height, gray),
+        JxlPixels::Gray16(gray) => encoder.encode_gray16(width, height, 16, gray),
+        JxlPixels::Rgb8(rgb) => encoder.encode_rgb8(width, height, rgb),
+        JxlPixels::Rgb16(rgb) => encoder.encode_rgb16(width, height, 16, rgb),
+        JxlPixels::Rgba8(rgba) => encoder.encode_rgba8(width, height, rgba),
+        JxlPixels::Rgba16(rgba) => encoder.encode_rgba16(width, height, 16, rgba),
     };
     encoded.map_err(|error| anyhow::anyhow!("JPEG XL encode failed: {error}"))
 }

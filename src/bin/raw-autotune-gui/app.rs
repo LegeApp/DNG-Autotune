@@ -105,6 +105,9 @@ enum FileStatus {
     Done {
         output: PathBuf,
         bytes: u64,
+        /// Set when the output is not a plain encode: the original was
+        /// copied unchanged, or the encode was forced lossless.
+        note: Option<String>,
     },
     Failed(String),
     /// The batch was cancelled before this file started.
@@ -112,6 +115,15 @@ enum FileStatus {
     /// A camera JPEG shadowed by a RAW pair: shown and viewable, never
     /// encoded — the RAW develops better.
     Paired,
+}
+
+/// The tile caption of a finished file: `copied` when the original went to
+/// the output unchanged, `done` for an encode.
+fn done_label(note: Option<&str>) -> &'static str {
+    match note {
+        Some(note) if note.starts_with("copied") || note.starts_with("left in place") => "copied",
+        _ => "done",
+    }
 }
 
 /// Short tile caption for a file's state.
@@ -1228,6 +1240,7 @@ impl StudioApp {
                 output,
                 input_bytes,
                 output_bytes,
+                note,
             } => {
                 self.batch.working.retain(|p| *p != path);
                 self.batch.finished += 1;
@@ -1239,6 +1252,7 @@ impl StudioApp {
                     FileStatus::Done {
                         output,
                         bytes: output_bytes,
+                        note,
                     },
                 );
             }
@@ -2573,14 +2587,20 @@ fn draw_tile(
         | FileStatus::Paired => theme.text_dim,
     };
     let status_text = match status {
-        FileStatus::Done { bytes, .. } => format!("done · {}", format_bytes(*bytes)),
+        FileStatus::Done { bytes, note, .. } => {
+            format!("{} · {}", done_label(note.as_deref()), format_bytes(*bytes))
+        }
         other => status_label(other).to_owned(),
     };
     ui.label(status_area, &status_text, status_colour, Align::Left);
     match status {
         FileStatus::Failed(message) => tip_if_hovered(ui, tooltip, status_area, message),
-        FileStatus::Done { output, .. } => {
-            tip_if_hovered(ui, tooltip, status_area, &output.display().to_string());
+        FileStatus::Done { output, note, .. } => {
+            let tip = match note {
+                Some(note) => format!("{note} — {}", output.display()),
+                None => output.display().to_string(),
+            };
+            tip_if_hovered(ui, tooltip, status_area, &tip);
         }
         _ => {}
     }
@@ -3805,6 +3825,7 @@ mod tests {
         let done = FileStatus::Done {
             output: PathBuf::from("x"),
             bytes: 1,
+            note: None,
         };
         assert_eq!(status_label(&done), "done");
         assert_eq!(status_label(&FileStatus::Failed("x".to_owned())), "failed");
@@ -4112,6 +4133,7 @@ mod tests {
             FileStatus::Done {
                 output: PathBuf::from("out/a.jxl"),
                 bytes: 2_400_000,
+                note: None,
             },
         );
         app.batch.started = Some(Instant::now());

@@ -2,7 +2,7 @@
 
 The raw-autotune GUI (formerly *JXL Batch Studio*, merged into this repository
 with its history in 0.2.0): browse folders of photos (camera RAW plus
-JPEG/PNG/TIFF/WebP/HEIC/BPG/…), develop RAWs with raw-autotune's deterministic
+JPEG/PNG/TIFF/WebP/…), develop RAWs with raw-autotune's deterministic
 pipeline, and batch-encode to JPEG-XL, JPEG, TIFF or PNG with the photos'
 metadata intact.
 
@@ -85,16 +85,27 @@ wheel zooms, dragging pans, Esc goes back to the browser.
   the source's file date. Pixels are turned upright and the EXIF/XMP
   orientation reset to 1 (dimensions corrected, stale rotated thumbnail
   dropped). Sources: `image` decoders for JPEG/PNG/WebP, an IFD rebuild
-  for TIFF, HEIF `Exif`/XMP items and `colr` profiles for HEIC, BPG
-  extension blocks, and raw-autotune's own EXIF for RAW (rebuilt from the
+  for TIFF, and raw-autotune's own EXIF for RAW (rebuilt from the
   RAW's tags: camera, lens, exposure, capture time, GPS). *Strip metadata*
-  drops EXIF/XMP; the ICC profile is colour, not metadata, so JPEG output
-  always embeds it and JPEG-XL output (signalled as sRGB) is converted to
-  sRGB with moxcms instead of being mis-tagged.
-- HEIC/HEIF (`.heic`, `.heif`, `.hif`) and BPG decode with `still265`
-  from [bpg-rs](../bpg-rs) — pure Rust, no libheif/libbpg — following
-  image-viewer's usage (root API, `rayon` feature, header probe and pixel
-  limit before decoding, opt-level 3 even in dev builds).
+  drops EXIF/XMP; the ICC profile is colour, not metadata, so JPEG, PNG
+  and TIFF output always embed it.
+- Non-RAW sources keep what they carry (`source.rs`, rules ported from
+  OpenArc): they are decoded at their own bit depth and channel count and
+  encoded that way. JPEG XL declares colour instead of embedding a profile,
+  and its lossy track is defined on sRGB, so a profile is classified by
+  what it does to probe colours: sRGB re-issues encode as they are; a
+  profile inside the sRGB gamut is converted (nothing can clip); Display P3
+  and Rec.2020 are stored losslessly under their own signalling; greyscale
+  is stored losslessly as one channel; alpha in use travels as an extra
+  channel. Where the output cannot carry the source (JPEG and transparency,
+  JPEG XL and Adobe RGB or ProPhoto, a lossy P3 JPEG that would only grow
+  as lossless JPEG XL) the original is copied unchanged and the tile says
+  `copied`.
+- Already-compressed stills (`.jxl`, `.avif`, `.heic`, `.heif`, `.hif`,
+  `.bpg`) are listed without a preview and copied byte for byte. Nothing
+  decodes HEIC or BPG any more: the `still265` dependency is gone, and a
+  re-encode of an HEVC still would only lose a generation. A job that
+  strips metadata refuses the copy instead of publishing the metadata.
 - After a batch the settings pane and status bar report elapsed time,
   done/failed/skipped/cancelled counts, average output size and time per
   photo, and total output vs input size; while running, elapsed time and

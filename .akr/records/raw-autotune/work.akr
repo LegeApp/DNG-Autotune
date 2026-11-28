@@ -1304,7 +1304,7 @@ record raw-autotune.work.port-phone-import/1 : work {
 
 record raw-autotune.work.port-source-fidelity-rules/1 : work {
     title "Port OpenArc's source-fidelity rules and compressed-media passthrough into the GUI encode path"
-    state proposed
+    state completed
     scope [ path "src/bin/raw-autotune-gui/**", path "src/output.rs" ]
     intent """
         An archival converter that silently drops bit depth, gamut or transparency on non-RAW sources defeats its own purpose. Bring over OpenArc's rules: encode at the source's depth, keep greyscale, keep the source colour space when the encoder can signal it, drop alpha only when fully opaque, and store the original when alpha is used. Copy .jxl/.avif inputs unchanged instead of re-encoding them.
@@ -1314,7 +1314,14 @@ record raw-autotune.work.port-source-fidelity-rules/1 : work {
         """
     trace [
         "Milestone checks filter on source_fidelity and passthrough tests that do not exist yet; name the new tests to match, or the gate passes vacuously (AKR-G024).",
-        "GUI quality loss found by reading jobs.rs at 798a50b: hard-coded bit_depth 8, ICC forced to sRGB, no alpha path at all."
+        "GUI quality loss found by reading jobs.rs at 798a50b: hard-coded bit_depth 8, ICC forced to sRGB, no alpha path at all.",
+        "jpxl now has encode_rgba8/16, so alpha in use is encoded as an extra channel; OpenArc stored the original only because the encoder then could not.",
+        "The library gains encode_jxl_pixels beside encode_jxl, so the settings-to-jpxl mapping stays in one place; encode_jxl's own bytes are untouched.",
+        "Profiles are classified by round-tripping probe colours through moxcms, not by tag: every sRGB re-issue behaves alike, and a linear-curve sRGB profile is no longer taken for sRGB.",
+        "Lossy VarDCT is sRGB-only, so Display P3 and Rec.2020 go lossless under their own signalling; a lossy P3 JPEG keeps its original instead, since lossless would only grow it.",
+        "Adobe RGB and ProPhoto cannot be declared by jpxl at all, so for JPEG XL output those files are copied unchanged rather than clipped.",
+        "A byte copy keeps the file's metadata, so a job that strips metadata refuses the copy: a missing output is recoverable, a published location is not.",
+        "still265 removed on the owner's 2026-11-28 ruling; HEIC/HEIF and BPG join .jxl and .avif as passthrough, listed without a preview."
     ]
     implements [ @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge ]
     part_of [ @raw-autotune.milestone.absorb-openarc ]
