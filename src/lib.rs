@@ -94,7 +94,8 @@ pub use batch::{BatchEvent, BatchOutcome, CancelToken, run_batch, run_jobs};
 pub use cli::run_options_from_args;
 pub use files::{is_supported_raw, is_supported_raw_extension};
 pub use metadata::{
-    JxlColorSpace, JxlPixels, encode_jxl, encode_jxl_pixels, jxl_requires_lossless,
+    JxlColorSpace, JxlPixels, encode_jxl, encode_jxl_pixels, encode_jxl_pixels_at_depth,
+    jxl_requires_lossless,
 };
 pub use types::{
     BatchSummary, InputJob, JpegSettings, JpegSubsampling, JxlFallback, JxlSettings, JxlSpeed,

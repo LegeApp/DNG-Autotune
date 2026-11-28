@@ -1084,6 +1084,19 @@ record raw-autotune.evidence.harmonic-spatial-chroma-synthetic-gate/1 : evidence
         """
 }
 
+record raw-autotune.evidence.hevc-decode-restored-gates-20261128/1 : evidence {
+    title "With still265 back as a decoder, the passthrough and source_fidelity gates pass as written"
+    state verified
+    result pass
+    method command
+    observed_at git:d789c47fea6ea2aa7845581d51bf7864e2ed02d6
+    command "cargo test passthrough; cargo test source_fidelity"
+    summary """
+        Run one at a time in the dev profile on Linux, each exit status read separately, in the tree that restores HEIC and BPG decoding: cargo test passthrough ran 5 tests, 0 failed, exit 0 (non-image bytes named .jxl and .avif copied byte-identical; HEIC is no longer among them); cargo test source_fidelity ran 17, 0 failed, exit 0. The three new ones use fixtures made by still265's own encoder: a 10-bit HEIC loads as 16-bit samples that are exactly the 1024 ten-bit levels, its lossy and lossless JPEG XL both declare 10 bits per sample in the header read by jxl-oxide, and the lossless one returns the HEIC's ten-bit samples exactly; a 12-bit BPG is declared as 12 bits; an 8-bit HEIC and an 8-bit BPG decode to the same bytes as still265's 8-bit RGB output, which is what the browser previews. A further GUI test decodes a HEIC and a BPG for a tile and the viewer and encodes each to JPEG XL in a batch. Full suite under debug-release: 421 of 422 library, 129 of 130 GUI, every integration target but profile_lens; the four failures are the ones recorded as predating the GUI merge. cargo clippy --all-targets reports nothing in this package. Not covered: a HEIC from a real phone, a HEIC with an alpha plane, and 4:4:4 HEIC files under the mif1 brand, which the HEIF sniffer does not accept.
+        """
+    author "Claude"
+}
+
 record raw-autotune.evidence.highlight-fringe-origin-controls/1 : evidence {
     title "Reconstruction-off, PPG, RCD, AMaZE, and Rawler controls retained the lavender/purple source colour; only about 0.7% of _DSC1289 purple-mask pixels had nonzero reconstruction uncertainty, while a spatial neutralisation prototype produced visible white halos."
     state superseded
@@ -1194,6 +1207,19 @@ record raw-autotune.evidence.highlight-white-path-target-grade/2 : evidence {
         claim a new render of the currently unavailable RAW inputs.
         """
     supersedes [ @raw-autotune.evidence.highlight-white-path-target-grade/1 ]
+}
+
+record raw-autotune.evidence.history-and-video-gates-rerun-20261128/1 : evidence {
+    title "encode_history and video_probe pass again as written, in the tree with HEIC decoding restored"
+    state verified
+    result pass
+    method command
+    observed_at git:d789c47fea6ea2aa7845581d51bf7864e2ed02d6
+    command "cargo test encode_history; cargo test video_probe"
+    summary """
+        Rerun because the milestone record changed after the first gate run. One at a time in the dev profile on Linux, each exit status read separately: cargo test encode_history ran 20 tests, 0 failed, exit 0; cargo test video_probe ran 10, 0 failed, exit 0, with ffmpeg and ffprobe on PATH so the clip test did not skip. Neither module was touched by the still265 change. As before, the one encode_history test that needs a real RAW returned early because this machine has none.
+        """
+    author "Claude"
 }
 
 record raw-autotune.evidence.in-memory-metadata-matches-the-file-writers-20260826/1 : evidence {

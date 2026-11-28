@@ -59,8 +59,9 @@ sky, snow, stage lighting, sunset, or the intended subject.
 
 The build expects these sibling checkouts next to this one, as path
 dependencies: `../Lege-ecosystem` (`lege-gpu`, the ONNX runtime for the
-optional scene models), `../jpegXL-rs` (`jpxl`, the JPEG XL encoder) and
-`../liminalkit` (the GUI toolkit).
+optional scene models), `../jpegXL-rs` (`jpxl`, the JPEG XL encoder),
+`../liminalkit` (the GUI toolkit) and `../still265` (`still265`, HEIC/BPG
+decoding in the GUI; nothing encodes either format).
 
 ```bash
 cargo build --release          # both binaries
@@ -71,8 +72,8 @@ The executables are `target/release/raw-autotune(.exe)` and
 `target/release/raw-autotune-gui(.exe)`. On Windows a Visual Studio C++ build
 environment may be required by Rust's MSVC toolchain.
 
-The included `rust-toolchain.toml` selects Rust 1.97.1, which the lints are
-fixed against (Rawler alone needs 1.89).
+Rust 1.97 or newer is required (`still265`; Rawler alone needs 1.89). The
+included `rust-toolchain.toml` selects Rust 1.97.1.
 
 ## Interactive mode
 
@@ -99,21 +100,21 @@ A folder browser with a thumbnail grid, a full-screen viewer and a batch
 encoder. Pick folders in the sidebar (each has a recursive checkbox) or with
 *Source folder…*, choose a format and quality, and encode. RAW files develop
 through exactly the pipeline the command line runs; JPEG, PNG, TIFF, WebP,
-BMP, GIF and QOI sources are encoded too unless *RAW files only* is ticked.
+HEIC and BPG sources are encoded too unless *RAW files only* is ticked.
 
 Non-RAW sources are never narrowed on the way to the encoder: a 16-bit TIFF
-encodes at 16 bits, greyscale stays one channel, transparency that is in use
-is encoded as a JPEG XL alpha channel, and a Display P3 or Rec.2020 source is
-stored losslessly under its own colour signalling instead of being clipped to
-sRGB. Where the chosen output cannot carry what the source holds — JPEG and
-transparency, JPEG XL and a gamut it cannot declare such as Adobe RGB, or a
-lossy Display P3 JPEG that would only grow as lossless JPEG XL — the original
-file is copied to the output unchanged, and its tile says `copied` with the
-reason in the tooltip.
+encodes at 16 bits and a 10-bit HEIC at 10, greyscale stays one channel,
+transparency that is in use is encoded as a JPEG XL alpha channel, and a
+Display P3 or Rec.2020 source is stored losslessly under its own colour
+signalling instead of being clipped to sRGB. Where the chosen output cannot
+carry what the source holds — JPEG and transparency, JPEG XL and a gamut it
+cannot declare such as Adobe RGB, or a lossy Display P3 file (a JPEG, or a
+phone's HEIC) that would only grow as lossless JPEG XL — the original file is
+copied to the output unchanged, and its tile says `copied` with the reason in
+the tooltip.
 
-Already-compressed stills — `.jxl`, `.avif`, `.heic`/`.heif`/`.hif` and `.bpg`
-— are listed without a preview and copied byte for byte, never decoded and
-re-encoded. A job that strips metadata refuses such a copy rather than
+`.jxl` and `.avif` files are listed without a preview and copied byte for
+byte, never decoded and re-encoded. A job that strips metadata refuses such a copy rather than
 publish the metadata it was asked to remove.
 
 - **RAW files only** — list, select and encode camera RAW files and nothing
@@ -1106,9 +1107,10 @@ to users who interact with the program *over a network*. This is a local batch C
 so it never triggers, and in practice the licence behaves as GPL-3 here. It would
 start to matter if the program were ever put behind a service.
 
-The GUI binary also carries `places.rs` (GPL-3.0-or-later, from
-image-viewer), which combines with the AGPL under GPLv3 §13, so
-**`raw-autotune-gui` as distributed is effectively AGPL-3.0-only**. The library and the `raw-autotune` command stay
+The GUI binary also links `still265` (GPL-2.0-or-later) and carries
+`places.rs` (GPL-3.0-or-later, from image-viewer); both combine with the AGPL
+under GPLv3 §13, so **`raw-autotune-gui` as distributed is effectively
+AGPL-3.0-only**. The library and the `raw-autotune` command stay
 AGPL-3.0-or-later.
 
 Read `THIRD_PARTY.md` before distributing compiled binaries.

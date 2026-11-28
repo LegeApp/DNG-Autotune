@@ -14,7 +14,8 @@ Display P3 photo was clipped and a transparent PNG lost its transparency.
 `src/bin/raw-autotune-gui/source.rs` now decodes each source at its own depth
 and channel count, with rules ported from OpenArc's `image_source.rs`:
 
-- 16-bit sources encode at 16 bits in JPEG XL, PNG and TIFF.
+- 16-bit sources encode at 16 bits in JPEG XL, PNG and TIFF; a source that
+  held 9 to 15 bits is declared at that depth in JPEG XL.
 - Greyscale stays one channel (lossless in JPEG XL, whose lossy track is
   RGB-only).
 - A fully opaque alpha channel is dropped; alpha in use is encoded as a JPEG
@@ -31,21 +32,29 @@ and channel count, with rules ported from OpenArc's `image_source.rs`:
 
 The library gains `encode_jxl_pixels` (`JxlPixels`, `JxlColorSpace`,
 `jxl_requires_lossless`) for greyscale, alpha and declared colour spaces.
-`encode_jxl` and every CLI output are unchanged. Measured by 14
+`encode_jxl` and every CLI output are unchanged. Measured by 17
 `source_fidelity` tests that decode the output with jxl-oxide: bit depth and
 channel layout from the header, alpha and lossless samples back exactly.
 
-### Already-compressed stills are copied, and still265 is gone
+### JPEG XL and AVIF are copied; HEIC and BPG are decoded, never encoded
 
-`.jxl`, `.avif`, `.heic`/`.heif`/`.hif` and `.bpg` files are listed without a
-preview and copied byte for byte (5 `passthrough` tests, using files that are
-not images at all, so a decode attempt would fail them). A job that strips
-metadata refuses the copy rather than publish what it was asked to remove.
+`.jxl` and `.avif` files are listed without a preview and copied byte for byte
+(5 `passthrough` tests, using files that are not images at all, so a decode
+attempt would fail them). A job that strips metadata refuses the copy rather
+than publish what it was asked to remove.
 
-The `still265` dependency is removed (owner ruling, 2026-11-28), and with it
-HEIC and BPG decoding and the GUI's HEIF/BPG metadata readers: 2 packages and
-their private dependencies leave the lock file, and the GUI binary no longer
-links GPL-2.0-or-later code.
+HEIC/HEIF and BPG stay decodable through `still265`, which is now used for
+decoding only (owner ruling, 2026-11-28, corrected the same day: an earlier
+reading removed the dependency outright, and that was reverted). A batch now
+takes the decoded frame at its own depth instead of still265's 8-bit RGB: a
+10-bit HEIC is declared as 10 bits in its JPEG XL output and a 12-bit BPG as
+12, converted from YCbCr at that precision with OpenArc's rule (chroma
+replicated, range and matrix from the stream). The library's
+`encode_jxl_pixels_at_depth` declares such depths. Measured on fixtures made
+with still265's own encoder: the lossless JPEG XL of a 10-bit HEIC returns
+its ten-bit samples exactly, and an 8-bit HEIC or BPG decodes to the same
+bytes as its browser preview.
+
 ### Encode history
 
 Ported from OpenArc's per-user tracking table (its archive container and

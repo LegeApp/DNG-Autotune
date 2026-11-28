@@ -658,7 +658,9 @@ fn jxl_encoder(
 /// Interleaved samples for [`encode_jxl_pixels`], in the shape the source
 /// itself has: nothing is widened, narrowed or given channels it lacks.
 ///
-/// The 16-bit variants hold full-range samples (0..=65535).
+/// The 16-bit variants hold full-range samples (0..=65535) for
+/// [`encode_jxl_pixels`], and samples at the declared depth for
+/// [`encode_jxl_pixels_at_depth`].
 #[derive(Debug, Clone, Copy)]
 pub enum JxlPixels<'a> {
     /// 8-bit greyscale, one sample per pixel.
@@ -685,7 +687,8 @@ impl JxlPixels<'_> {
         }
     }
 
-    /// Bits per sample the stream declares: 8 or 16.
+    /// Bits per sample of the container: 8 or 16. [`encode_jxl_pixels`]
+    /// declares this; [`encode_jxl_pixels_at_depth`] can declare fewer.
     pub const fn bit_depth(&self) -> u8 {
         match self {
             Self::Gray8(_) | Self::Rgb8(_) | Self::Rgba8(_) => 8,
@@ -760,6 +763,33 @@ pub fn encode_jxl_pixels(
     settings: &JxlSettings,
     exif: Option<Vec<u8>>,
 ) -> Result<Vec<u8>> {
+    encode_jxl_pixels_at_depth(
+        width,
+        height,
+        pixels,
+        pixels.bit_depth(),
+        color_space,
+        settings,
+        exif,
+    )
+}
+
+/// [`encode_jxl_pixels`] for a source whose depth is neither 8 nor 16 bits,
+/// such as a 10-bit HEIC: the stream declares `bits_per_sample` and a decoder
+/// reconstructs at that precision.
+///
+/// For the 16-bit variants `bits_per_sample` is 1 to 16 and the samples are
+/// at that depth already, occupying the low bits (0..=1023 for 10 bits), not
+/// scaled to the full `u16` range. The 8-bit variants accept only 8.
+pub fn encode_jxl_pixels_at_depth(
+    width: u32,
+    height: u32,
+    pixels: JxlPixels<'_>,
+    bits_per_sample: u8,
+    color_space: JxlColorSpace,
+    settings: &JxlSettings,
+    exif: Option<Vec<u8>>,
+) -> Result<Vec<u8>> {
     let expected = width as usize * height as usize * pixels.channels();
     anyhow::ensure!(
         pixels.len() == expected,
@@ -767,6 +797,24 @@ pub fn encode_jxl_pixels(
         pixels.len(),
         pixels.channels()
     );
+    let bits = u32::from(bits_per_sample);
+    match pixels {
+        JxlPixels::Gray8(_) | JxlPixels::Rgb8(_) | JxlPixels::Rgba8(_) => anyhow::ensure!(
+            bits == 8,
+            "8-bit JPEG XL input cannot be declared as {bits} bits per sample"
+        ),
+        JxlPixels::Gray16(samples) | JxlPixels::Rgb16(samples) | JxlPixels::Rgba16(samples) => {
+            anyhow::ensure!(
+                (1..=16).contains(&bits),
+                "JPEG XL bit depth must be 1 to 16, not {bits}"
+            );
+            let max = u16::MAX >> (16 - bits);
+            anyhow::ensure!(
+                bits == 16 || samples.iter().all(|&sample| sample <= max),
+                "JPEG XL input declared as {bits} bits holds a sample above {max}"
+            );
+        }
+    }
     let lossless = settings.is_lossless() || jxl_requires_lossless(&pixels, color_space);
     let encoder = jxl_encoder(
         settings,
@@ -780,11 +828,11 @@ pub fn encode_jxl_pixels(
     )?;
     let encoded = match pixels {
         JxlPixels::Gray8(gray) => encoder.encode_gray8(width, height, gray),
-        JxlPixels::Gray16(gray) => encoder.encode_gray16(width, height, 16, gray),
+        JxlPixels::Gray16(gray) => encoder.encode_gray16(width, height, bits, gray),
         JxlPixels::Rgb8(rgb) => encoder.encode_rgb8(width, height, rgb),
-        JxlPixels::Rgb16(rgb) => encoder.encode_rgb16(width, height, 16, rgb),
+        JxlPixels::Rgb16(rgb) => encoder.encode_rgb16(width, height, bits, rgb),
         JxlPixels::Rgba8(rgba) => encoder.encode_rgba8(width, height, rgba),
-        JxlPixels::Rgba16(rgba) => encoder.encode_rgba16(width, height, 16, rgba),
+        JxlPixels::Rgba16(rgba) => encoder.encode_rgba16(width, height, bits, rgba),
     };
     encoded.map_err(|error| anyhow::anyhow!("JPEG XL encode failed: {error}"))
 }

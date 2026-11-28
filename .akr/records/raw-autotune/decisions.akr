@@ -432,9 +432,27 @@ record raw-autotune.decision.slice-5-continuous-confidence-edge-semantics/1 : de
     ]
 }
 
+record raw-autotune.decision.still265-decodes-only/1 : decision {
+    title "still265 stays as the HEIC/HEIF and BPG decoder; nothing encodes either format"
+    state proposed
+    scope [ path "Cargo.toml", path "src/bin/raw-autotune-gui/**" ]
+    decision """
+        raw-autotune keeps still265 as a dependency and uses it for decoding only. HEIC/HEIF and BPG sources are decoded for tiles and previews, and in a batch at the frame's own bit depth, then encoded to the chosen output. No code path outside test fixtures calls still265's encoder, and no output format is HEIC or BPG.
+        """
+    context """
+        Owner ruling, 2026-11-28, in two messages. The first said "still265 should not be used anywhere, jpegxl completely supersedes its use case", which the implementing agent read as removing the dependency and copying HEIC and BPG unchanged. The owner corrected it the same day: "the program still needs heic and bpg decoding support, just no encoding." JPEG XL supersedes still265 as an output codec, not as a reader of the files phones and old archives already hold. Rejected: copying HEIC unchanged, the first reading, which left a phone library unconverted and without previews.
+        """
+    consequences """
+        The GUI binary links GPL-2.0-or-later code again, so its effective licence is AGPL-3.0-only as before. still265 is an encoder crate with no feature that leaves the encoder out, so "decoding only" is a rule on call sites, not on what is compiled. A lossy Display P3 HEIC still keeps its original for lossy JPEG XL output, because jpxl's lossy track is sRGB-only and a lossless re-encode would only grow the file; that is the wide-gamut rule, not this one.
+        """
+    implements [ @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge ]
+    supersedes [ @raw-autotune.decision.still265-is-used-nowhere/1 ]
+    author "Claude"
+}
+
 record raw-autotune.decision.still265-is-used-nowhere/1 : decision {
     title "still265 is not a dependency; HEIC/HEIF and BPG sources are copied unchanged, not decoded"
-    state proposed
+    state superseded
     scope [ path "Cargo.toml", path "src/bin/raw-autotune-gui/**" ]
     decision """
         raw-autotune does not depend on still265. HEIC/HEIF and BPG files are not decoded; like JPEG XL and AVIF they count as already-compressed stills and are copied to the output byte for byte.

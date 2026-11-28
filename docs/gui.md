@@ -2,7 +2,7 @@
 
 The raw-autotune GUI (formerly *JXL Batch Studio*, merged into this repository
 with its history in 0.2.0): browse folders of photos (camera RAW plus
-JPEG/PNG/TIFF/WebP/…), develop RAWs with raw-autotune's deterministic
+JPEG/PNG/TIFF/WebP/HEIC/BPG/…), develop RAWs with raw-autotune's deterministic
 pipeline, and batch-encode to JPEG-XL, JPEG, TIFF or PNG with the photos'
 metadata intact.
 
@@ -85,10 +85,16 @@ wheel zooms, dragging pans, Esc goes back to the browser.
   the source's file date. Pixels are turned upright and the EXIF/XMP
   orientation reset to 1 (dimensions corrected, stale rotated thumbnail
   dropped). Sources: `image` decoders for JPEG/PNG/WebP, an IFD rebuild
-  for TIFF, and raw-autotune's own EXIF for RAW (rebuilt from the
+  for TIFF, HEIF `Exif`/XMP items and `colr` profiles for HEIC, BPG
+  extension blocks, and raw-autotune's own EXIF for RAW (rebuilt from the
   RAW's tags: camera, lens, exposure, capture time, GPS). *Strip metadata*
   drops EXIF/XMP; the ICC profile is colour, not metadata, so JPEG, PNG
   and TIFF output always embed it.
+- HEIC/HEIF (`.heic`, `.heif`, `.hif`) and BPG decode with `still265` —
+  pure Rust, no libheif/libbpg — and nothing encodes either format. Tiles
+  and previews use its 8-bit RGB output (header probe and pixel limit before
+  decoding, opt-level 3 even in dev builds); a batch takes the decoded frame
+  at its own depth, so a 10-bit HEIC is declared as 10 bits in JPEG XL.
 - Non-RAW sources keep what they carry (`source.rs`, rules ported from
   OpenArc): they are decoded at their own bit depth and channel count and
   encoded that way. JPEG XL declares colour instead of embedding a profile,
@@ -101,11 +107,9 @@ wheel zooms, dragging pans, Esc goes back to the browser.
   JPEG XL and Adobe RGB or ProPhoto, a lossy P3 JPEG that would only grow
   as lossless JPEG XL) the original is copied unchanged and the tile says
   `copied`.
-- Already-compressed stills (`.jxl`, `.avif`, `.heic`, `.heif`, `.hif`,
-  `.bpg`) are listed without a preview and copied byte for byte. Nothing
-  decodes HEIC or BPG any more: the `still265` dependency is gone, and a
-  re-encode of an HEVC still would only lose a generation. A job that
-  strips metadata refuses the copy instead of publishing the metadata.
+- `.jxl` and `.avif` files are listed without a preview and copied byte for
+  byte: JPEG XL is already the target, and nothing here decodes AVIF. A job
+  that strips metadata refuses the copy instead of publishing the metadata.
 - After a batch the settings pane and status bar report elapsed time,
   done/failed/skipped/cancelled counts, average output size and time per
   photo, and total output vs input size; while running, elapsed time and

@@ -19,7 +19,7 @@ records what actually works per source and the standing verification steps.
 ## Commands
 
 ```bash
-cargo build --release          # Rust 1.97.1, pinned in rust-toolchain.toml
+cargo build --release          # Rust 1.97 (still265), pinned in rust-toolchain.toml
 cargo run --release --bin raw-autotune-gui
 cargo test --release           # full suite; RAW-backed cases skip without raw/
                                # (or set RAW_AUTOTUNE_TEST_RAW=<a .dng/.arw>)
@@ -92,10 +92,11 @@ Four things sit beside the RAW pipeline and never touch a render:
 
 - `src/bin/raw-autotune-gui/source.rs` — non-RAW sources in a GUI batch,
   decoded at their own depth, channels and colour space and never narrowed
-  (`source_fidelity` tests). Already-compressed stills (`.jxl`, `.avif`,
-  `.heic`/`.heif`, `.bpg`) are copied byte for byte (`passthrough` tests).
-  Nothing decodes HEIC or BPG: `still265` must not come back as a dependency
-  (decision `raw-autotune.decision.still265-is-used-nowhere`).
+  (`source_fidelity` tests). `.jxl` and `.avif` are copied byte for byte
+  (`passthrough` tests). HEIC/HEIF and BPG are decoded with `still265`, a
+  batch at the frame's own depth; `still265` is for decoding only, and no
+  code path may call its encoder outside test fixtures (decision
+  `raw-autotune.decision.still265-decodes-only`).
 - `src/history.rs` — the per-user SQLite encode history, keyed by the
   source's SHA-256. Off in `RunOptions` unless the CLI or GUI turns it on;
   set `RAW_AUTOTUNE_HISTORY_DB` in anything that must not touch the real one.

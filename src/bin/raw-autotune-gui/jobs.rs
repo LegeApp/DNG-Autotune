@@ -12,7 +12,8 @@
 //! it. Non-RAW files keep [`batch_thread_count`] in flight: while one file
 //! sits in the encoder's serial phases, the next is already decoding. They
 //! are decoded at their own depth, channels and colour space by
-//! [`crate::source`], and already-compressed stills are copied unchanged. RAW
+//! [`crate::source`] (HEIC/HEIF and BPG through still265), and JPEG XL and
+//! AVIF files are copied unchanged. RAW
 //! files then go through [`raw_autotune::run_jobs`] — the same batch the
 //! command line runs, with its memory-planned concurrency, noise pooling and
 //! summary, and the advanced options applied — so a RAW developed here is
@@ -45,6 +46,10 @@ use crate::source::{self, Disposition};
 pub const RASTER_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "tif", "tiff", "webp", "bmp", "gif", "qoi",
 ];
+
+/// HEVC-based stills decoded with still265: HEIC/HEIF (phones, `hif` from
+/// Canon/Fujifilm bodies) and BPG. Decoding only: nothing here encodes either.
+pub const HEVC_EXTENSIONS: &[&str] = &["heic", "heif", "hif", "bpg"];
 
 /// Browser tiles show 200px; a little headroom for HiDPI.
 const THUMB_SIDE: u32 = 256;
@@ -222,10 +227,13 @@ pub fn is_raw(path: &Path) -> bool {
 }
 
 /// Everything the browser lists: RAW files, rasters the `image` crate
-/// decodes, and already-compressed stills, which a batch copies unchanged
-/// ([`source::is_passthrough`]).
+/// decodes, HEVC stills, and JPEG XL and AVIF files, which a batch copies
+/// unchanged ([`source::is_passthrough`]).
 pub fn is_supported_image(path: &Path) -> bool {
-    is_raw(path) || extension_in(path, RASTER_EXTENSIONS) || source::is_passthrough(path)
+    is_raw(path)
+        || extension_in(path, RASTER_EXTENSIONS)
+        || extension_in(path, HEVC_EXTENSIONS)
+        || source::is_passthrough(path)
 }
 
 /// JPEG companions from camera RAW+JPEG mode: a `.jpg`/`.jpeg` whose
@@ -442,8 +450,9 @@ pub fn spawn_tree_scan(
 /// Decode one file to full-resolution, upright RGB8 plus its metadata.
 ///
 /// RAW files go through raw-autotune's deterministic automatic pipeline;
-/// everything else through the `image` crate, with a mild automatic level
-/// stretch applied when `autotune` is on. This is the display path: a batch
+/// HEIC/HEIF and BPG through still265; everything else through the `image`
+/// crate, with a mild automatic level stretch applied when `autotune` is on.
+/// This is the display path: a batch
 /// encodes non-RAW files through [`source::load`], which narrows nothing.
 #[cfg(test)]
 pub fn decode_full(path: &Path, autotune: bool) -> Result<Decoded, String> {
@@ -517,9 +526,16 @@ fn develop_raw(path: &Path, render: Option<&RenderOptions>) -> Result<Decoded, S
     })
 }
 
-/// Decode any non-RAW file from memory to RGB8.
+/// Decode any non-RAW file from memory to RGB8, picking the decoder by
+/// content.
 fn decode_bytes(bytes: &[u8]) -> Result<Decoded, String> {
-    decode_raster(bytes)
+    if metadata::is_bpg(bytes) {
+        decode_bpg(bytes)
+    } else if metadata::is_heif(bytes) {
+        decode_heif(bytes)
+    } else {
+        decode_raster(bytes)
+    }
 }
 
 fn decode_raster(bytes: &[u8]) -> Result<Decoded, String> {
@@ -548,6 +564,56 @@ fn decode_raster(bytes: &[u8]) -> Result<Decoded, String> {
     // `into_rgb8` reuses the buffer when the file is already RGB8 (JPEG).
     let image = DecodedRgb::from_rgb_image(dynamic.into_rgb8());
     meta.normalize(image.width, image.height, rotated);
+    Ok(Decoded { image, meta })
+}
+
+fn decoded_from_output(output: still265::DecodeOutput) -> Result<DecodedRgb, String> {
+    let image = DecodedRgb {
+        width: output.width,
+        height: output.height,
+        data: output.data,
+    };
+    if !image.is_consistent() {
+        return Err("decoder returned a truncated image".to_owned());
+    }
+    Ok(image)
+}
+
+fn decode_heif(bytes: &[u8]) -> Result<Decoded, String> {
+    let info =
+        still265::get_heic_image_info(bytes).map_err(|e| format!("could not read HEIC: {e}"))?;
+    check_pixels(u64::from(info.width), u64::from(info.height))?;
+    let output = still265::decode_heic(bytes, still265::PixelLayout::Rgb8)
+        .map_err(|e| format!("HEIC decode failed: {e}"))?;
+    let image = decoded_from_output(output)?;
+    let mut meta = metadata::heif_metadata(bytes);
+    // still265 applies the container's rotation and mirror properties, so
+    // the pixels are already upright whatever the EXIF says.
+    meta.normalize(image.width, image.height, true);
+    Ok(Decoded { image, meta })
+}
+
+fn decode_bpg(bytes: &[u8]) -> Result<Decoded, String> {
+    let info =
+        still265::ImageInfo::from_bytes(bytes).map_err(|e| format!("could not read BPG: {e}"))?;
+    check_pixels(u64::from(info.width), u64::from(info.height))?;
+    let limits = still265::Limits {
+        max_pixels: Some(MAX_DECODE_PIXELS),
+        ..Default::default()
+    };
+    let output = still265::DecoderConfig::new()
+        .decode_request(bytes)
+        .with_output_layout(still265::PixelLayout::Rgb8)
+        .with_limits(&limits)
+        .decode()
+        .map_err(|e| format!("BPG decode failed: {e}"))?;
+    let image = decoded_from_output(output)?;
+    let mut meta = metadata::bpg_metadata(bytes);
+    // BPG has no orientation field: bpgenc keeps the camera's EXIF
+    // orientation beside unrotated pixels, so honour it here.
+    let orientation = meta.exif.as_deref().map_or(1, metadata::exif_orientation);
+    let image = orient(image, orientation);
+    meta.normalize(image.width, image.height, orientation != 1);
     Ok(Decoded { image, meta })
 }
 
@@ -702,9 +768,9 @@ fn for_display(decoded: Decoded, side: u32, resample: Resample, levels: bool) ->
     image
 }
 
-/// Already-compressed stills are listed and copied, but nothing here
-/// decodes them, so they have no tile or preview; say so instead of
-/// reporting a decode failure.
+/// JPEG XL and AVIF files are listed and copied, but nothing here decodes
+/// them, so they have no tile or preview; say so instead of reporting a
+/// decode failure.
 fn no_preview_for_passthrough(path: &Path) -> Result<(), String> {
     match source::passthrough_kind(path) {
         Some(kind) => Err(format!("{kind} — copied unchanged, no preview")),
@@ -897,7 +963,7 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 }
 
 /// Copy `item`'s file into its output folder byte for byte, under its own
-/// name and modification time: the outcome for already-compressed stills and
+/// name and modification time: the outcome for JPEG XL and AVIF files and
 /// for sources the chosen output cannot carry. `reason` ends the sentence
 /// "copied unchanged: …".
 ///
@@ -1015,7 +1081,7 @@ fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
 
 /// Decode and encode one non-RAW batch file.
 ///
-/// An already-compressed still is copied unchanged without being read as an
+/// A JPEG XL or AVIF file is copied unchanged without being read as an
 /// image. Anything else is decoded at its own depth, channels and colour
 /// space and encoded without narrowing any of them; where the chosen output
 /// cannot carry the source, the original is copied instead. Unless
@@ -1636,14 +1702,20 @@ mod tests {
     }
 
     #[test]
-    fn already_compressed_stills_are_listed_for_passthrough() {
-        for name in [
-            "a/IMG_0001.HEIC",
-            "a/shot.hif",
-            "a/photo.bpg",
-            "a/x.jxl",
-            "a/y.AVIF",
-        ] {
+    fn heic_and_bpg_files_are_listed_for_decoding() {
+        for name in ["a/IMG_0001.HEIC", "a/shot.hif", "a/photo.bpg"] {
+            let path = Path::new(name);
+            assert!(is_supported_image(path), "{name} must be listed");
+            assert!(
+                !source::is_passthrough(path),
+                "{name} is decoded, not copied"
+            );
+        }
+    }
+
+    #[test]
+    fn jxl_and_avif_files_are_listed_for_passthrough() {
+        for name in ["a/x.jxl", "a/y.AVIF"] {
             let path = Path::new(name);
             assert!(is_supported_image(path), "{name} must be listed");
             assert!(
@@ -1671,7 +1743,7 @@ mod tests {
         let dir = scratch_dir("passthrough-copy");
         let out = dir.join("out");
         let _ = std::fs::remove_dir_all(&out);
-        for (name, kind) in [("a.jxl", "JPEG XL"), ("b.AVIF", "AVIF"), ("c.heic", "HEIC")] {
+        for (name, kind) in [("a.jxl", "JPEG XL"), ("b.AVIF", "AVIF")] {
             let (path, bytes) = opaque_file(&dir, name);
             let stamp =
                 std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
@@ -1743,7 +1815,7 @@ mod tests {
         let dir = scratch_dir("passthrough-strip");
         let out = dir.join("out");
         let _ = std::fs::remove_dir_all(&out);
-        let (path, _) = opaque_file(&dir, "gps.heic");
+        let (path, _) = opaque_file(&dir, "gps.avif");
         let item = BatchItem {
             path,
             output_dir: out.clone(),
@@ -1754,7 +1826,7 @@ mod tests {
         };
         let error = process_item(&item, &stripping).expect_err("a copy would keep the metadata");
         assert!(error.contains("metadata"), "{error}");
-        assert!(!out.join("gps.heic").exists(), "nothing may be written");
+        assert!(!out.join("gps.avif").exists(), "nothing may be written");
     }
 
     #[test]
@@ -1786,6 +1858,41 @@ mod tests {
         let encoded = std::fs::read(&done.output).expect("read");
         let parsed = jxl_oxide::JxlImage::read_with_defaults(encoded.as_slice()).expect("jxl");
         assert_eq!(parsed.pixel_format(), jxl_oxide::PixelFormat::Rgba);
+    }
+
+    #[test]
+    fn heic_and_bpg_files_decode_for_tiles_and_encode_in_a_batch() {
+        use still265::{ColorSpace, Effort, HeicEncodeOptions, Image, RustStillHevcEncoder};
+        // The fixtures come from still265's encoder; the program itself only
+        // ever decodes these formats.
+        let dir = scratch_dir("hevc");
+        let out = dir.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        let rgb: Vec<u8> = (0..64 * 48u32)
+            .flat_map(|i| [(i % 64 * 4) as u8, (i / 64 * 5) as u8, 128])
+            .collect();
+        let image = || Image::from_rgb8(&rgb, 64, 48, ColorSpace::Srgb, false, 8);
+        let encoder = RustStillHevcEncoder::new(Effort::Fast);
+        let heic = still265::encode_heic(image(), &encoder, 20, HeicEncodeOptions::default())
+            .expect("heic fixture");
+        let bpg = still265::encode_bpg(image(), &encoder, 20).expect("bpg fixture");
+        for (name, bytes) in [("phone.heic", heic), ("old.bpg", bpg)] {
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).expect("fixture must write");
+            let tile = thumbnail(&path).expect("the browser shows a tile");
+            assert_eq!((tile.width, tile.height), (64, 48), "{name}");
+            let full = decode_full(&path, false).expect("the viewer decodes it");
+            assert_eq!((full.image.width, full.image.height), (64, 48), "{name}");
+            let done = encode(&path, &config(true, 60.0, false), &out);
+            assert_eq!(
+                done.output.extension().and_then(|e| e.to_str()),
+                Some("jxl")
+            );
+            assert_eq!(done.note, None, "{name} is encoded, not copied");
+            let encoded = std::fs::read(&done.output).expect("read");
+            let parsed = jxl_oxide::JxlImage::read_with_defaults(encoded.as_slice()).expect("jxl");
+            assert_eq!((parsed.width(), parsed.height()), (64, 48), "{name}");
+        }
     }
 
     #[test]

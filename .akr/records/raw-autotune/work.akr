@@ -1336,7 +1336,9 @@ record raw-autotune.work.port-source-fidelity-rules/1 : work {
         "Lossy VarDCT is sRGB-only, so Display P3 and Rec.2020 go lossless under their own signalling; a lossy P3 JPEG keeps its original instead, since lossless would only grow it.",
         "Adobe RGB and ProPhoto cannot be declared by jpxl at all, so for JPEG XL output those files are copied unchanged rather than clipped.",
         "A byte copy keeps the file's metadata, so a job that strips metadata refuses the copy: a missing output is recoverable, a published location is not.",
-        "still265 removed on the owner's 2026-11-28 ruling; HEIC/HEIF and BPG join .jxl and .avif as passthrough, listed without a preview."
+        "still265 removed on the owner's 2026-11-28 ruling; HEIC/HEIF and BPG join .jxl and .avif as passthrough, listed without a preview.",
+        "still265 is back for decoding on the owner's correction; a batch takes its frame at native depth, so a 10-bit HEIC is declared as 10 bits.",
+        "Deep frames use OpenArc's replicated chroma and stream-signalled range and matrix; 8-bit frames use still265's own RGB so a batch matches its preview."
     ]
     implements [ @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge ]
     part_of [ @raw-autotune.milestone.absorb-openarc ]

@@ -10,15 +10,16 @@
 //! and `codecs::jxl`; the difference is that jpxl now encodes alpha, so a
 //! transparent source is encoded with its alpha instead of being stored.
 //!
-//! Files that are already efficiently compressed — JPEG XL, AVIF, and the
-//! HEVC stills (HEIC/HEIF, BPG) — are never decoded at all:
+//! HEIC/HEIF and BPG are decoded with still265 (nothing here encodes
+//! either), at the depth the file holds: a 10-bit HEIC is declared as 10 bits
+//! in its JPEG XL output. JPEG XL and AVIF sources are never decoded at all:
 //! [`is_passthrough`] names them and the batch copies them byte for byte.
 //!
 //! # What each output can carry
 //!
 //! | | depth | greyscale | alpha in use | colour space |
 //! |---|---|---|---|---|
-//! | JPEG XL | 8 or 16 | one channel, lossless | extra channel | sRGB, or Display P3 / Rec.2020 losslessly |
+//! | JPEG XL | the source's, 8 to 16 | one channel, lossless | extra channel | sRGB, or Display P3 / Rec.2020 losslessly |
 //! | PNG, TIFF | 8 or 16 | one channel | kept | the source's, with its ICC profile |
 //! | JPEG | 8 | one channel | original kept | the source's, with its ICC profile |
 //!
@@ -46,27 +47,27 @@ const MAX_DECODE_PIXELS: u64 = 200_000_000;
 /// are the `Exif\0\0` marker.
 const MAX_JPEG_EXIF: usize = 65_527;
 
-/// Whether `path` is an already-compressed still: copied to the output byte
-/// for byte, never decoded and re-encoded. Re-encoding one could only lose a
-/// generation, and nothing here decodes HEIC/HEIF or BPG at all.
+/// Whether `path` is a JPEG XL or AVIF file: copied to the output byte for
+/// byte, never decoded and re-encoded. JPEG XL is already the target, and
+/// nothing here decodes AVIF.
 pub fn is_passthrough(path: &Path) -> bool {
     passthrough_kind(path).is_some()
 }
 
-/// What a passthrough file is, for messages: `"JPEG XL"`, `"HEIC"`, … The
+/// What a passthrough file is, for messages: `"JPEG XL"` or `"AVIF"`. The
 /// one list of passthrough extensions.
 pub fn passthrough_kind(path: &Path) -> Option<&'static str> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
     Some(match extension.as_str() {
         "jxl" => "JPEG XL",
         "avif" => "AVIF",
-        "heic" | "heif" | "hif" => "HEIC",
-        "bpg" => "BPG",
         _ => return None,
     })
 }
 
-/// Interleaved samples in the shape the source has.
+/// Interleaved samples in the shape the source has. The 16-bit variants are
+/// always full range (0..=65535); [`Source::bit_depth`] says how many of
+/// those bits the file really held.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Samples {
     Gray8(Vec<u8>),
@@ -129,14 +130,24 @@ pub struct Source {
     pub width: u32,
     pub height: u32,
     pub samples: Samples,
+    /// Bits per sample the file held: 8, or 9 to 16 for the 16-bit sample
+    /// variants (10 for a 10-bit HEIC). JPEG XL output declares this depth.
+    pub bit_depth: u8,
     pub meta: Metadata,
-    /// The file was lossily compressed (JPEG, lossy WebP). A lossless
-    /// re-encode of such a file only grows it.
+    /// The file was lossily compressed (JPEG, lossy WebP, HEIC, BPG). A
+    /// lossless re-encode of such a file only grows it.
     pub lossy: bool,
 }
 
-/// Decode a non-RAW file at full fidelity.
+/// Decode a non-RAW file at full fidelity, picking the decoder by content:
+/// still265 for HEIC/HEIF and BPG, the `image` crate for everything else.
 pub fn load(bytes: &[u8]) -> Result<Source, String> {
+    if metadata::is_bpg(bytes) {
+        return load_hevc(bytes, Hevc::Bpg);
+    }
+    if metadata::is_heif(bytes) {
+        return load_hevc(bytes, Hevc::Heif);
+    }
     let reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| format!("could not read image: {e}"))?;
@@ -182,10 +193,210 @@ pub fn load(bytes: &[u8]) -> Result<Source, String> {
     Ok(Source {
         width,
         height,
+        bit_depth: samples.bit_depth(),
         samples,
         meta,
         lossy,
     })
+}
+
+// --- HEVC stills ------------------------------------------------------------------
+
+/// The two HEVC still containers still265 decodes.
+#[derive(Debug, Clone, Copy)]
+enum Hevc {
+    Heif,
+    Bpg,
+}
+
+/// Decode a HEIC/HEIF or BPG file at the depth it holds.
+fn load_hevc(bytes: &[u8], kind: Hevc) -> Result<Source, String> {
+    let check = |width: u32, height: u32| {
+        if width == 0
+            || height == 0
+            || u64::from(width).saturating_mul(u64::from(height)) > MAX_DECODE_PIXELS
+        {
+            return Err(format!("unsupported image size {width}×{height}"));
+        }
+        Ok(())
+    };
+    let (frame, mut meta, orientation) = match kind {
+        Hevc::Heif => {
+            let info = still265::get_heic_image_info(bytes)
+                .map_err(|e| format!("could not read HEIC: {e}"))?;
+            check(info.width, info.height)?;
+            let frame = still265::decode_heic_to_frame(bytes)
+                .map_err(|e| format!("HEIC decode failed: {e}"))?;
+            // still265 applies the container's rotation and mirror
+            // properties, so the frame is upright whatever the EXIF says.
+            (
+                frame,
+                metadata::heif_metadata(bytes),
+                Orientation::NoTransforms,
+            )
+        }
+        Hevc::Bpg => {
+            let info = still265::ImageInfo::from_bytes(bytes)
+                .map_err(|e| format!("could not read BPG: {e}"))?;
+            check(info.width, info.height)?;
+            let limits = still265::Limits {
+                max_pixels: Some(MAX_DECODE_PIXELS),
+                ..Default::default()
+            };
+            let frame = still265::DecoderConfig::new()
+                .decode_request(bytes)
+                .with_limits(&limits)
+                .decode_yuv()
+                .map_err(|e| format!("BPG decode failed: {e}"))?;
+            let meta = metadata::bpg_metadata(bytes);
+            // BPG has no orientation field: bpgenc keeps the camera's EXIF
+            // orientation beside unrotated pixels, so honour it here.
+            let orientation = meta
+                .exif
+                .as_deref()
+                .map(metadata::exif_orientation)
+                .and_then(Orientation::from_exif)
+                .unwrap_or(Orientation::NoTransforms);
+            (frame, meta, orientation)
+        }
+    };
+    let bit_depth = frame.bit_depth;
+    let (width, height) = (frame.cropped_width(), frame.cropped_height());
+    check(width, height)?;
+    let truncated = || "decoder returned a truncated image".to_owned();
+    let mut image = if bit_depth <= 8 {
+        // still265's own conversion, the one the browser previews show.
+        if frame.alpha_plane.is_some() {
+            image::RgbaImage::from_raw(width, height, frame.to_rgba()).map(DynamicImage::ImageRgba8)
+        } else {
+            image::RgbImage::from_raw(width, height, frame.to_rgb()).map(DynamicImage::ImageRgb8)
+        }
+        .ok_or_else(truncated)?
+    } else {
+        deep_frame_to_image(&frame)?
+    };
+    let rotated = !matches!(kind, Hevc::Bpg) || orientation != Orientation::NoTransforms;
+    image.apply_orientation(orientation);
+    let (width, height) = (image.width(), image.height());
+    let samples = samples_from(image);
+    meta.normalize(width, height, rotated);
+    Ok(Source {
+        width,
+        height,
+        bit_depth: bit_depth.clamp(8, 16),
+        samples,
+        meta,
+        lossy: true,
+    })
+}
+
+/// A frame deeper than 8 bits as full-range 16-bit RGB (with alpha when the
+/// file has an alpha plane), converted at the frame's own precision.
+///
+/// Ported from OpenArc's HEIC path. Chroma is upsampled by replication: that
+/// reproduces the samples the file stores where it stores them and invents
+/// nothing between, and JPEG XL re-subsamples nothing afterwards. Range and
+/// matrix come from the stream's own signalling. The last step widens each
+/// sample from the frame's depth to 16 bits, which the JPEG XL writer undoes
+/// exactly when it declares the source depth.
+fn deep_frame_to_image(frame: &still265::DecodedFrame) -> Result<DynamicImage, String> {
+    let depth = u32::from(frame.bit_depth);
+    if !(9..=16).contains(&depth) {
+        return Err(format!("unsupported bit depth {depth}"));
+    }
+    let max = ((1u32 << depth) - 1) as f32;
+    // Limited range packs luma into 16..235 and chroma into 16..240, scaled
+    // to the bit depth; full range uses the whole interval.
+    let scale = (1u32 << (depth - 8)) as f32;
+    let (y_offset, y_range, c_range) = if frame.full_range {
+        (0.0f32, max, max)
+    } else {
+        (16.0 * scale, 219.0 * scale, 224.0 * scale)
+    };
+    let c_centre = (1u32 << (depth - 1)) as f32;
+    // Matrix coefficients (H.265 Table E.5) to the luma weights Kr, Kb.
+    let (kr, kb) = match frame.matrix_coeffs {
+        1 => (0.2126f32, 0.0722f32),
+        9 | 10 => (0.2627, 0.0593),
+        // 5 and 6 are BT.601; 2 is "unspecified", read as BT.601 by
+        // convention. 0 (identity, GBR) is handled apart below.
+        _ => (0.299, 0.114),
+    };
+    let kg = 1.0 - kr - kb;
+    let identity = frame.matrix_coeffs == 0;
+    let monochrome = frame.chroma_format == 0;
+
+    let (width, height) = (frame.cropped_width(), frame.cropped_height());
+    let (sub_w, sub_h) = frame.chroma_subsampling();
+    let (y_stride, c_stride) = (frame.y_stride(), frame.c_stride());
+    let alpha = frame.alpha_plane.as_deref();
+    let channels = if alpha.is_some() { 4 } else { 3 };
+    let widen = |value: f32| -> u16 {
+        let native = value.round().clamp(0.0, max);
+        (native * 65_535.0 / max).round() as u16
+    };
+    let mut out = Vec::with_capacity(width as usize * height as usize * channels);
+    for row in 0..height {
+        let y = row + frame.crop_top;
+        for col in 0..width {
+            let x = col + frame.crop_left;
+            let luma = frame
+                .y_plane
+                .get(y as usize * y_stride + x as usize)
+                .copied()
+                .ok_or_else(|| "decoder returned a truncated image".to_owned())?;
+            let luma = f32::from(luma);
+            let (cb, cr) = if monochrome {
+                (c_centre, c_centre)
+            } else {
+                // The chroma sample covering this pixel.
+                let index = (y / sub_h) as usize * c_stride + (x / sub_w) as usize;
+                (
+                    frame
+                        .cb_plane
+                        .get(index)
+                        .copied()
+                        .map_or(c_centre, f32::from),
+                    frame
+                        .cr_plane
+                        .get(index)
+                        .copied()
+                        .map_or(c_centre, f32::from),
+                )
+            };
+            let (r, g, b) = if identity {
+                // The planes are G, B, R: no matrix and no range scaling.
+                (cr, luma, cb)
+            } else {
+                let yn = (luma - y_offset) / y_range;
+                let cbn = (cb - c_centre) / c_range;
+                let crn = (cr - c_centre) / c_range;
+                let r = yn + 2.0 * (1.0 - kr) * crn;
+                let b = yn + 2.0 * (1.0 - kb) * cbn;
+                let g =
+                    yn - (2.0 * (1.0 - kr) * kr / kg) * crn - (2.0 * (1.0 - kb) * kb / kg) * cbn;
+                (r * max, g * max, b * max)
+            };
+            out.extend([widen(r), widen(g), widen(b)]);
+            if let Some(alpha) = alpha {
+                // The alpha plane is stored cropped, row by row.
+                let index = row as usize * width as usize + col as usize;
+                out.push(
+                    alpha
+                        .get(index)
+                        .copied()
+                        .map_or(u16::MAX, |a| widen(f32::from(a))),
+                );
+            }
+        }
+    }
+    use image::ImageBuffer;
+    if alpha.is_some() {
+        ImageBuffer::from_raw(width, height, out).map(DynamicImage::ImageRgba16)
+    } else {
+        ImageBuffer::from_raw(width, height, out).map(DynamicImage::ImageRgb16)
+    }
+    .ok_or_else(|| "decoder returned a truncated image".to_owned())
 }
 
 /// The widest representation that invents no precision and drops none.
@@ -618,7 +829,28 @@ fn encode_jxl(mut source: Source, request: &EncodeRequest<'_>) -> Result<Disposi
             ));
         }
     };
+    // Samples deeper than 8 bits travel as full-range 16-bit; a source that
+    // held fewer bits is brought back to its own depth, which is exact, so
+    // the stream declares what the file really had.
+    let depth = source.bit_depth;
+    if (9..16).contains(&depth) {
+        let max = u32::from(u16::MAX >> (16 - depth));
+        let narrow = |v: &mut Vec<u16>| {
+            for sample in v.iter_mut() {
+                *sample = ((u32::from(*sample) * max + 32_767) / 65_535) as u16;
+            }
+        };
+        match &mut source.samples {
+            Samples::Gray16(v) | Samples::Rgb16(v) | Samples::Rgba16(v) => narrow(v),
+            Samples::Gray8(_) | Samples::Rgb8(_) | Samples::Rgba8(_) => {}
+        }
+    }
     let pixels = source.samples.as_jxl();
+    let declared = if pixels.bit_depth() == 8 {
+        8
+    } else {
+        depth.clamp(9, 16)
+    };
     let note = (!settings.is_lossless()
         && raw_autotune::jxl_requires_lossless(&pixels, color_space))
     .then(|| {
@@ -634,10 +866,11 @@ fn encode_jxl(mut source: Source, request: &EncodeRequest<'_>) -> Result<Disposi
         .as_ref()
         .filter(|e| request.keep_metadata && metadata::is_tiff_blob(e))
         .cloned();
-    let mut bytes = raw_autotune::encode_jxl_pixels(
+    let mut bytes = raw_autotune::encode_jxl_pixels_at_depth(
         source.width,
         source.height,
         pixels,
+        declared,
         color_space,
         &settings,
         exif,
@@ -876,6 +1109,148 @@ mod tests {
             panic!("jpeg carries opaque RGB");
         };
         assert_eq!(load(&bytes).expect("jpeg").samples.bit_depth(), 8);
+    }
+
+    /// A HEIC of a smooth gradient at `bit_depth`, made with still265's
+    /// encoder. Only tests encode HEIC; the program decodes it and no more.
+    /// Returns the file and the 16-bit RGB it was made from.
+    fn gradient_heic(bit_depth: u8) -> (Vec<u8>, Vec<u16>) {
+        use still265::{ColorSpace, Effort, HeicEncodeOptions, Image, RustStillHevcEncoder};
+        let rgb: Vec<u16> = (0..64 * 48u32)
+            .flat_map(|i| {
+                let (x, y) = (i % 64, i / 64);
+                [(x * 1_000) as u16, (y * 1_300) as u16, 30_000]
+            })
+            .collect();
+        let image = Image::from_rgb16(&rgb, 64, 48, ColorSpace::Srgb, false, bit_depth);
+        let encoder = RustStillHevcEncoder::new(Effort::Fast);
+        let heic = still265::encode_heic(image, &encoder, 12, HeicEncodeOptions::default())
+            .expect("heic fixture");
+        (heic, rgb)
+    }
+
+    #[test]
+    fn source_fidelity_a_10_bit_heic_encodes_at_10_bits() {
+        let (heic, original) = gradient_heic(10);
+        let source = load(&heic).expect("heic must decode");
+        assert_eq!(source.bit_depth, 10);
+        assert!(source.lossy);
+        let Samples::Rgb16(decoded) = &source.samples else {
+            panic!(
+                "a 10-bit HEIC must not be narrowed to 8 bits: {:?}",
+                source.samples
+            );
+        };
+        // The decode is the picture that was encoded (HEVC at QP 12 is close).
+        let worst = decoded
+            .iter()
+            .zip(&original)
+            .map(|(a, b)| (i32::from(*a) - i32::from(*b)).abs())
+            .max()
+            .unwrap_or(0);
+        assert!(
+            worst < 2_000,
+            "decoded samples are off by up to {worst} of 65535"
+        );
+        // Every sample is one of the 1024 ten-bit levels, widened exactly.
+        for &sample in decoded {
+            let level = (u32::from(sample) * 1_023 + 32_767) / 65_535;
+            assert_eq!(u32::from(sample), (level * 65_535 + 511) / 1_023);
+        }
+
+        // Lossy and lossless JPEG XL both declare 10 bits, and the lossless
+        // one returns the HEIC's own ten-bit samples.
+        for quality in [60.0, 100.0] {
+            let (bytes, _) =
+                jxl(encode(source.clone(), &request(OutputFormat::Jxl, quality)).expect("jxl"));
+            let parsed = parse(&bytes);
+            assert_eq!(
+                parsed.image_header().metadata.bit_depth.bits_per_sample(),
+                10,
+                "quality {quality}"
+            );
+            if quality == 100.0 {
+                for (got, want) in decoded_samples(&parsed).iter().zip(decoded) {
+                    let level = (u32::from(*want) * 1_023 + 32_767) / 65_535;
+                    assert!((got * 1_023.0 - level as f32).abs() < 0.01);
+                }
+            }
+        }
+        // PNG has no 10-bit form: it takes the 16-bit samples, not 8.
+        let Disposition::Encoded { bytes, .. } =
+            encode(source.clone(), &request(OutputFormat::Png, 90.0)).expect("png")
+        else {
+            panic!("png carries 16-bit RGB");
+        };
+        assert_eq!(load(&bytes).expect("png").samples, source.samples);
+    }
+
+    #[test]
+    fn source_fidelity_an_8_bit_heic_and_bpg_decode_as_their_previews_do() {
+        use still265::{ColorSpace, Effort, Image, PixelLayout, RustStillHevcEncoder};
+        let (heic, _) = gradient_heic(8);
+        let source = load(&heic).expect("heic must decode");
+        assert_eq!(source.bit_depth, 8);
+        let preview = still265::decode_heic(&heic, PixelLayout::Rgb8).expect("preview decode");
+        assert_eq!(source.samples, Samples::Rgb8(preview.data));
+        let (bytes, note) = jxl(encode(source, &request(OutputFormat::Jxl, 60.0)).expect("jxl"));
+        assert_eq!(note, None);
+        assert_eq!(
+            parse(&bytes)
+                .image_header()
+                .metadata
+                .bit_depth
+                .bits_per_sample(),
+            8
+        );
+
+        let rgb: Vec<u8> = (0..40 * 24u32)
+            .flat_map(|i| [(i % 40 * 6) as u8, (i / 40 * 10) as u8, 70])
+            .collect();
+        let image = Image::from_rgb8(&rgb, 40, 24, ColorSpace::Srgb, false, 8);
+        let bpg = still265::encode_bpg(image, &RustStillHevcEncoder::new(Effort::Fast), 16)
+            .expect("bpg fixture");
+        let source = load(&bpg).expect("bpg must decode");
+        assert_eq!((source.width, source.height, source.bit_depth), (40, 24, 8));
+        let preview = still265::DecoderConfig::new()
+            .decode(&bpg, PixelLayout::Rgb8)
+            .expect("preview decode");
+        assert_eq!(source.samples, Samples::Rgb8(preview.data));
+    }
+
+    #[test]
+    fn source_fidelity_a_deep_bpg_keeps_its_depth() {
+        use still265::{ColorSpace, Effort, Image, RustStillHevcEncoder};
+        let rgb: Vec<u16> = (0..40 * 24u32)
+            .flat_map(|i| [(i % 40 * 1_600) as u16, (i / 40 * 2_700) as u16, 20_000])
+            .collect();
+        let image = Image::from_rgb16(&rgb, 40, 24, ColorSpace::YCbCrBt709, false, 12);
+        let bpg = still265::encode_bpg(image, &RustStillHevcEncoder::new(Effort::Fast), 12)
+            .expect("bpg fixture");
+        let source = load(&bpg).expect("bpg must decode");
+        assert_eq!(source.bit_depth, 12);
+        let Samples::Rgb16(decoded) = &source.samples else {
+            panic!("a 12-bit BPG must not be narrowed to 8 bits");
+        };
+        let worst = decoded
+            .iter()
+            .zip(&rgb)
+            .map(|(a, b)| (i32::from(*a) - i32::from(*b)).abs())
+            .max()
+            .unwrap_or(0);
+        assert!(
+            worst < 3_000,
+            "decoded samples are off by up to {worst} of 65535"
+        );
+        let (bytes, _) = jxl(encode(source, &request(OutputFormat::Jxl, 60.0)).expect("jxl"));
+        assert_eq!(
+            parse(&bytes)
+                .image_header()
+                .metadata
+                .bit_depth
+                .bits_per_sample(),
+            12
+        );
     }
 
     #[test]

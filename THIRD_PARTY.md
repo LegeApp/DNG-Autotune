@@ -102,15 +102,16 @@ Safe wrappers over the Windows Portable Devices (MTP) COM API, used by
 ## GUI (`raw-autotune-gui`)
 
 The GUI binary links the following on top of everything above. Its effective
-licence as distributed is **AGPL-3.0-only**: `places.rs` is "or later" GPL
-code, which GPLv3 §13 lets be conveyed combined with AGPLv3 work under the
-AGPLv3.
+licence as distributed is **AGPL-3.0-only**: `still265` and `places.rs` are
+"or later" GPL code, which GPLv3 §13 lets be conveyed combined with AGPLv3
+work under the AGPLv3.
 
 | Component | License | Notes |
 |---|---|---|
 | `src/bin/raw-autotune-gui/{app,jobs,main,fonts,metadata,advanced,source,history_ui}.rs` | AGPL-3.0-or-later | this project's GUI code (formerly JXL Batch Studio) |
 | `src/bin/raw-autotune-gui/places.rs` | GPL-3.0-or-later | copied from `image-viewer/src/places.rs`; the phone rows were added here |
 | `liminalkit-shell`, `-windowing`, `-ui`, `-raster`, `-text` (path deps) | MIT OR Apache-2.0 | immediate-mode GUI toolkit, software rendering |
+| `still265` (path dep, `../still265`) | GPL-2.0-or-later | BPG + HEIC decoder (carries translated x265 code); only its decoder is called |
 | `jpeg-decoder 0.3` | MIT OR Apache-2.0 | DCT-scaled thumbnail decoding |
 | `moxcms 0.8` | BSD-3-Clause OR Apache-2.0 | ICC profile classification and conversion to sRGB |
 | `memchr 2` | Unlicense OR MIT | embedded-preview scan |
