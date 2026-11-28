@@ -111,6 +111,58 @@ record raw-autotune.question.grid-valid-mean-confidence/2 : question {
     supported_by [ @raw-autotune.evidence.slice5-question-focused-regressions-20260823/1 ]
 }
 
+record raw-autotune.question.jxl-default-score/1 : question {
+    title "Should the JPEG XL archive default move from SSIMULACRA2 90 toward OpenArc's 50?"
+    state superseded
+    scope [ path "src/types.rs" ]
+    question """
+        raw-autotune defaults to 90; OpenArc measured 50 at about one sixth the size and still above the old BPG output's measured quality. Which floor should the merged tool ship as its default, given it now converts whole libraries rather than single developed RAWs?
+        """
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
+    supported_by [ @raw-autotune.observation.openarc-score-fifty-sizing-carried-over ]
+    author "dk"
+}
+
+record raw-autotune.question.jxl-default-score/2 : question {
+    title "Should the JPEG XL archive default move from SSIMULACRA2 90 toward OpenArc's 50?"
+    state resolved
+    scope [ path "src/types.rs" ]
+    question """
+        raw-autotune defaults to 90; OpenArc measured 50 at about one sixth the size and still above the old BPG output's measured quality. Which floor should the merged tool ship as its default, given it now converts whole libraries rather than single developed RAWs?
+        """
+    resolution """
+        Owner, 2026-11-24: keep the default at 90 and set the score per job when size matters more.
+        """
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
+    supersedes [ @raw-autotune.question.jxl-default-score/1 ]
+    supported_by [ @raw-autotune.observation.openarc-score-fifty-sizing-carried-over ]
+    author "dk"
+}
+
+record raw-autotune.question.lossless-jpeg-recompression/1 : question {
+    title "Can jpxl gain lossless JPEG recompression?"
+    state superseded
+    scope [ all ]
+    question """
+        Neither project repacks existing JPEGs into JPEG XL losslessly (about 20% smaller, exactly reversible to the original file); both decode the JPEG and re-encode it, which loses a generation. For a library converter this beats anything OpenArc had, but it needs JPEG reconstruction support in jpegXL-rs/JPXL first. Is that worth scheduling there?
+        """
+    author "dk"
+}
+
+record raw-autotune.question.lossless-jpeg-recompression/2 : question {
+    title "Can jpxl gain lossless JPEG recompression?"
+    state resolved
+    scope [ all ]
+    question """
+        Neither project repacks existing JPEGs into JPEG XL losslessly (about 20% smaller, exactly reversible to the original file); both decode the JPEG and re-encode it, which loses a generation. For a library converter this beats anything OpenArc had, but it needs JPEG reconstruction support in jpegXL-rs/JPXL first. Is that worth scheduling there?
+        """
+    resolution """
+        Owner, 2026-11-24: yes, it needs adding. It is built in jpegXL-rs, whose ledger already had the recompression work active (Phase A done) and now also has jpegxl-rs.work.jpeg-recompression-facade-api for the entry point raw-autotune will call.
+        """
+    supersedes [ @raw-autotune.question.lossless-jpeg-recompression/1 ]
+    author "dk"
+}
+
 record raw-autotune.question.memory-planner-cannot-use-the-spatial-floor/1 : question {
     title "The --jobs planner still reserves worst-case harmonic memory the floor often does not spend"
     state superseded
@@ -198,6 +250,34 @@ record raw-autotune.question.prediction-band-below-clip-ramp/2 : question {
         @raw-autotune.evidence.slice5-question-dsc1289-20260823/1,
         @raw-autotune.evidence.slice5-question-focused-regressions-20260823/1
     ]
+}
+
+record raw-autotune.question.product-name/1 : question {
+    title "What is the merged application called?"
+    state superseded
+    scope [ all ]
+    question """
+        Proposed: Fixer, the darkroom chemical that makes a developed print permanent, which matches develop-then-keep. Alternatives: Negative (the RAW as digital negative) or Lege Photo (matching the Lege ecosystem). Avoid XL Converter, an existing JPEG XL GUI. The library keeps the raw-autotune name whatever is chosen.
+        """
+    blocks [ @raw-autotune.work.split-workspace-and-rename ]
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
+    author "dk"
+}
+
+record raw-autotune.question.product-name/2 : question {
+    title "What is the merged application called?"
+    state resolved
+    scope [ all ]
+    question """
+        Proposed: Fixer, the darkroom chemical that makes a developed print permanent, which matches develop-then-keep. Alternatives: Negative (the RAW as digital negative) or Lege Photo (matching the Lege ecosystem). Avoid XL Converter, an existing JPEG XL GUI. The library keeps the raw-autotune name whatever is chosen.
+        """
+    resolution """
+        Owner, 2026-11-24: keep the raw-autotune name for now, with no workspace split. Fixer, Negative and Lege Photo remain candidates if the name is revisited.
+        """
+    blocks [ @raw-autotune.work.split-workspace-and-rename ]
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
+    supersedes [ @raw-autotune.question.product-name/1 ]
+    author "dk"
 }
 
 record raw-autotune.question.purple-sky-standing-after-slice-5/1 : question {
@@ -409,4 +489,32 @@ record raw-autotune.question.unfitted-partial-cell-floor/2 : question {
     derived_from [ @raw-autotune.requirement.slice-5-continuous-log-chromaticity ]
     supersedes [ @raw-autotune.question.unfitted-partial-cell-floor/1 ]
     supported_by [ @raw-autotune.evidence.slice5-question-focused-regressions-20260823/1 ]
+}
+
+record raw-autotune.question.video-encoding/1 : question {
+    title "Should the merged tool encode videos through ffmpeg, or only flag them?"
+    state superseded
+    scope [ all ]
+    question """
+        Once the ffprobe classifier is ported, the tool can either list videos worth re-encoding or call ffmpeg itself (for example SVT-AV1 or x265) and write the result beside the images. Calling ffmpeg makes it a full library converter but adds an external dependency and long-running jobs to the GUI queue.
+        """
+    depends_on [ @raw-autotune.work.port-video-probe ]
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
+    author "dk"
+}
+
+record raw-autotune.question.video-encoding/2 : question {
+    title "Should the merged tool encode videos through ffmpeg, or only flag them?"
+    state resolved
+    scope [ all ]
+    question """
+        Once the ffprobe classifier is ported, the tool can either list videos worth re-encoding or call ffmpeg itself (for example SVT-AV1 or x265) and write the result beside the images. Calling ffmpeg makes it a full library converter but adds an external dependency and long-running jobs to the GUI queue.
+        """
+    resolution """
+        Owner, 2026-11-24: flag only; the tool never calls ffmpeg to encode.
+        """
+    depends_on [ @raw-autotune.work.port-video-probe ]
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
+    supersedes [ @raw-autotune.question.video-encoding/1 ]
+    author "dk"
 }

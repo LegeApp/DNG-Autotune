@@ -62,3 +62,59 @@ record raw-autotune.gui.merge/1 : milestone {
     }
     depends_on [ @raw-autotune.gui.fold-in-batch-studio ]
 }
+
+record raw-autotune.milestone.absorb-openarc/1 : milestone {
+    title "One photo-library converter: OpenArc folded into raw-autotune"
+    state proposed
+    scope [ all ]
+    intent """
+        OpenArc set out to turn a photo/video folder into an efficient, faithful archive. raw-autotune now does the core of that better: it develops RAWs, decodes HEIC/BPG/raster sources and writes JPEG XL from a GUI. What OpenArc still has that raw-autotune lacks is fidelity on non-RAW sources, a history of what was encoded when and where, phone import and a video probe. Its archive container (ARC, then LZMA2 tar) is not worth keeping, because zipping a folder of already-compressed images buys almost nothing.
+
+        The outcome is a single project under the raw-autotune name, with the OpenArc repository retired and its findings carried over.
+        """
+    note """
+        Scoped 2026-11-24 from a side-by-side read of both trees at raw-autotune 798a50b and openarc d1011e7. OpenArc already path-depends on raw-autotune and nothing else in D:\projects depends on either, so the merge breaks no third project. Owner rulings the same day: keep the name, keep the score-90 default, flag videos rather than encode them, keep the encode history.
+        """
+    acceptance {
+        check compressed-media-not-reencoded {
+            statement """
+                A .jxl or .avif input is copied byte-identical to the output folder, never decoded and re-encoded.
+                """
+            method command
+            command "cargo test passthrough"
+        }
+        check non-raw-sources-keep-their-fidelity {
+            statement """
+                A 16-bit TIFF and a 10-bit HEIC encode at their own bit depth, greyscale encodes as greyscale, a wide-gamut source is not clipped to sRGB, and an image whose alpha is actually used is never encoded without it.
+                """
+            method command
+            command "cargo test source_fidelity"
+        }
+        check openarc-retired {
+            statement """
+                The OpenArc repository is archived with a README pointer to this project, and its score-50 sizing finding is recorded in this ledger.
+                """
+            method manual
+        }
+        check phone-import-reachable {
+            statement """
+                On Windows, a connected phone appears in the GUI places sidebar and a second import fetches only files the first did not.
+                """
+            method manual
+        }
+        check prior-encodes-reported {
+            statement """
+                Queueing a file whose content was encoded before, even after it was renamed or moved, shows the earlier encode's date and output path and lets the user skip it or encode again.
+                """
+            method command
+            command "cargo test encode_history"
+        }
+        check video-probe-classifies {
+            statement """
+                With ffprobe on PATH, videos are flagged as efficient or worth re-encoding, and none is encoded; without ffprobe, the run completes and says the probe was unavailable.
+                """
+            method command
+            command "cargo test video_probe"
+        }
+    }
+}

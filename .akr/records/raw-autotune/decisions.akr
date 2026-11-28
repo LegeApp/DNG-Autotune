@@ -175,6 +175,41 @@ record raw-autotune.decision.indoor-actionable-does-not-enable-local-wb/1 : deci
     supported_by [ @raw-autotune.evidence.indoor-local-wb-fails-camera-jpeg-20260827 ]
 }
 
+record raw-autotune.decision.jxl-archive-default-stays-at-ninety/1 : decision {
+    title "The JPEG XL archive default stays at SSIMULACRA2 90; smaller output is a per-job setting"
+    state proposed
+    scope [ path "src/types.rs" ]
+    decision """
+        JxlSettings::archive() keeps quality 90. Lower floors, such as OpenArc's 50, are chosen per job rather than shipped as the default.
+        """
+    context """
+        OpenArc measured score 50 at about one sixth the size of 90 on a 12-RAW corpus. Owner ruling, 2026-11-24: the default is fine, and they will change it per job.
+        """
+    consequences """
+        A whole-library conversion at defaults produces files of the multi-megabyte size class OpenArc reported at 90. Do not lower the default to match OpenArc without a new ruling.
+        """
+    resolves [ @raw-autotune.question.jxl-default-score ]
+    supported_by [ @raw-autotune.observation.openarc-score-fifty-sizing-carried-over ]
+    author "dk"
+}
+
+record raw-autotune.decision.keep-the-raw-autotune-name/1 : decision {
+    title "Keep the raw-autotune name for the merged tool, with no workspace split"
+    state proposed
+    scope [ all ]
+    decision """
+        The merged project keeps the raw-autotune name, and the GUI and CLI stay in the existing crate rather than moving to a renamed application crate.
+        """
+    context """
+        Owner ruling, 2026-11-24, on the naming question raised when scoping the OpenArc merge. Fixer, Negative and Lege Photo were proposed; the owner chose to keep the current name for now.
+        """
+    consequences """
+        The split-and-rename work is abandoned, so phone import and the video probe land in the existing crate. The name can be revisited later; the candidates are kept on the question.
+        """
+    resolves [ @raw-autotune.question.product-name ]
+    author "dk"
+}
+
 record raw-autotune.decision.key-decisions/1 : decision {
     title "Key Decisions"
     state withdrawn
@@ -189,6 +224,23 @@ record raw-autotune.decision.key-decisions/1 : decision {
             1. **Where the diagnostics live.** Advice says "inside the owned color path." Decision: add hooks in `src/color.rs:develop` (which calls `highlight::reconstruct` and owns the working→display matrix) to emit dumps before/after `highlight::reconstruct` and before/after `compress_gamut` in `src/tone.rs:282`. Alternative rejected: extending only `pipeline::dump_stage` (which sees `LinearImage` after develop) — it cannot see the pre-reconstruction camera-RGB buffer the advice specifies (items 1-4). Use a `--dump-stages` extension (or new `--dump-highlight-stages DIR`) that writes both the existing `LinearImage` baseline dumps and the new camera-RGB + gamut-stage PNGs, reusing `tone::render_baseline` with/without the working→display matrix consistently. Keep the "best effort, never fails the file" contract (`src/pipeline.rs:137`).
             """
     }
+}
+
+record raw-autotune.decision.lossless-jpeg-recompression-belongs-in-jpxl/1 : decision {
+    title "Lossless JPEG recompression is built in jpegXL-rs; raw-autotune adopts it when the jpxl facade exposes it"
+    state proposed
+    scope [ all ]
+    decision """
+        raw-autotune will not implement JPEG-to-JPEG XL recompression itself. The jpegXL-rs ledger tracks it, and raw-autotune switches JPEG inputs to it once the jpxl facade offers a recompression call.
+        """
+    context """
+        Owner ruling, 2026-11-24: it needs adding. jpegXL-rs already holds active work for it (jpegxl-rs.work.jpeg-bitstream-recompression, Phase A done in the jpxl-jpeg crate); a facade-API item was added there so a downstream caller like raw-autotune has an entry point.
+        """
+    consequences """
+        Until then, JPEG inputs are decoded and re-encoded, which loses a generation. When the facade lands, JPEG sources should be recompressed losslessly by default rather than re-encoded.
+        """
+    resolves [ @raw-autotune.question.lossless-jpeg-recompression ]
+    author "dk"
 }
 
 record raw-autotune.decision.midtone-and-shadow-placement-stays/1 : decision {
@@ -239,6 +291,22 @@ record raw-autotune.decision.profile-experiments-remain-opt-in/1 : decision {
         @raw-autotune.evidence.compression-highlight-default-rollback-tests-20260810,
         @raw-autotune.evidence.compression-highlight-visual-rejection-20260810
     ]
+}
+
+record raw-autotune.decision.raw-autotune-hosts-the-openarc-merge/1 : decision {
+    title "raw-autotune hosts the merge; OpenArc contributes fidelity rules, encode history, phone import and the video probe, not its archiver"
+    state proposed
+    scope [ all ]
+    decision """
+        Merge OpenArc into raw-autotune, not the reverse. Port OpenArc's source-fidelity rules, compressed-media passthrough, per-file encode history (file_tracker.rs), phone import (phone_backup.rs with the winmtp crate) and ffprobe video analyzer. Drop the archive container, the archive-only catalog tables (archive_tracker.rs, backup_catalog.rs), the interactive TUI, the HEIC/BPG codecs and the JPEG 2000 reader.
+        """
+    context """
+        OpenArc began on BPG and switched to JPEG XL; raw-autotune's GUI (formerly JXL Batch Studio) now does folder-to-JXL conversion with RAW development, RAW+JPEG pairing, HEIC/BPG decoding via still265 and EXIF carry-over, so most of OpenArc is duplicated. Its ARC container lost to LZMA2 in every test the owner ran, and an LZMA2 tar of JPEG XL and video files saves almost nothing, so archiving is not a feature worth carrying. The encode history was first scoped out because OpenArc only logged repeats; the owner asked on 2026-11-24 to keep it, because telling them a file was already encoded, when, and where to is useful in itself. Rejected: making OpenArc the host, because its 3,400-line orchestrator exists to build the archive being dropped.
+        """
+    consequences """
+        Lost on purpose: create/extract/list of .oarc archives, the archive-to-file mapping tables, the staged-video wait-for-the-user flow, and JP2 input. Existing .oarc archives stay extractable only with the last OpenArc build. The vendored arcmax (21 MB), the unused zune-image fork (51 MB), native/heic-decoder-rs and unused/bpg are not carried over. raw-autotune gains a SQLite dependency (rusqlite, bundled) for the history.
+        """
+    supported_by [ @raw-autotune.observation.gui-narrows-non-raw-sources ]
 }
 
 record raw-autotune.decision.scene-classifier-training-stack/1 : decision {
@@ -345,6 +413,23 @@ record raw-autotune.decision.slice-5-continuous-confidence-edge-semantics/1 : de
         @raw-autotune.evidence.slice5-question-full-suite-20260823/1,
         @raw-autotune.evidence.slice5-question-status-20260823/1
     ]
+}
+
+record raw-autotune.decision.videos-are-flagged-not-encoded/1 : decision {
+    title "Videos are classified and flagged, never encoded by the tool"
+    state proposed
+    scope [ all ]
+    decision """
+        The ported ffprobe analyzer reports which videos are worth re-encoding. raw-autotune does not invoke ffmpeg to encode them.
+        """
+    context """
+        Owner ruling, 2026-11-24. The alternative was calling ffmpeg (SVT-AV1 or x265) from the GUI queue; rejected to avoid an extra external dependency and long-running video jobs in an image tool.
+        """
+    consequences """
+        ffprobe stays optional: without it, videos are reported as unanalysed and the run still completes. Do not add an ffmpeg encode path without a new ruling.
+        """
+    resolves [ @raw-autotune.question.video-encoding ]
+    author "dk"
 }
 
 record raw-autotune.decision.vivid-is-a-sony-daylight-look-standard-is-the-hue-faithful-choice/1 : decision {

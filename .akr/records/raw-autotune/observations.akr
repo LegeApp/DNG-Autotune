@@ -117,6 +117,20 @@ record raw-autotune.observation.gates-and-probe-friction-cleared-20260908/1 : ob
     method command
 }
 
+record raw-autotune.observation.gui-narrows-non-raw-sources/1 : observation {
+    title "The GUI flattens every non-RAW source to 8-bit sRGB RGB, discarding depth, gamut and alpha"
+    state verified
+    scope [ path "src/bin/raw-autotune-gui/**" ]
+    statement """
+        In the GUI's non-RAW encode path, the JPEG XL settings hard-code bit_depth 8 (jobs.rs, the OutputFormat::Jxl arm near line 927), pixels are converted to sRGB whenever an ICC profile is present, and decoding yields DecodedRgb with no alpha channel; jobs.rs never mentions alpha or transparency. So a 16-bit TIFF or 10-bit HEIC loses depth, a Display P3 phone photo is gamut-clipped, and a transparent PNG silently loses its transparency. OpenArc's src/image_source.rs already solves each case: source depth kept, greyscale kept, opaque alpha dropped, used alpha stored byte-for-byte.
+        """
+    observed_at git:798a50bc6483dbc1fcdf6f33e78317a6126e8102
+    method manual
+    watches [ "src/bin/raw-autotune-gui/jobs.rs", "src/bin/raw-autotune-gui/metadata.rs" ]
+    confidence high
+    author "dk"
+}
+
 record raw-autotune.observation.metadata-seam-consumer-side-landed-20260908/1 : observation {
     title "The JPXL end of the metadata seam is now complete, and the contract it validates is the bare TIFF blob this crate already emits"
     state verified
@@ -158,6 +172,20 @@ record raw-autotune.observation.night-invisible-in-fixed-tone-proxy/1 : observat
         """
     observed_at git:3ec22b0e0f15001166237dc8bf36de4e9edcc9a1
     method command
+}
+
+record raw-autotune.observation.openarc-score-fifty-sizing-carried-over/1 : observation {
+    title "OpenArc measured JPEG XL at SSIMULACRA2 50 as about 6x smaller than at 90, at BPG-like sizes"
+    state verified
+    scope [ path "src/cli.rs", path "src/types.rs" ]
+    statement """
+        Carried from OpenArc's ledger (openarc.observation.jpxl-score-fifty-restores-bpg-size-range-validated-20260918, observed at openarc fae51e7): on a 12-RAW corpus the same jpxl API emitted 4,674,604 bytes total at target 50 versus 28,911,385 at target 90. A 5712x4284 render was 178,980 bytes at measured score 52.7 against 191,889 bytes for the old BPG encode scoring -3.4. raw-autotune's JxlSettings::archive() defaults to quality 90 (src/types.rs), the setting OpenArc found produced multi-megabyte files.
+        """
+    observed_at git:798a50bc6483dbc1fcdf6f33e78317a6126e8102
+    method instrumented
+    watches [ "src/types.rs" ]
+    confidence medium
+    author "dk"
 }
 
 record raw-autotune.observation.remaining-work-blocked-on-user-captures/1 : observation {

@@ -1274,6 +1274,72 @@ record raw-autotune.work.port-c5-illuminant-estimator/1 : work {
     }
 }
 
+record raw-autotune.work.port-encode-history/1 : work {
+    title "Port OpenArc's encode history so a re-queued file reports when and where it was encoded before"
+    state proposed
+    scope [ path "src/batch.rs", path "src/bin/raw-autotune-gui/**" ]
+    intent """
+        When a source has been encoded before, the owner wants to be told so, with the date and the output path, for example "encoded before on 2026-11-02, saved to D:\Photos\jxl\IMG_0412.jxl". OpenArc kept this in a per-user SQLite table keyed by the source's SHA-256 (one current row per content hash: encode time, output path, mode), but only printed a duplicate report. Bring the table over, record every successful GUI and CLI encode, and show prior encodes when files are queued, with the choice to skip or encode again.
+        """
+    note """
+        Keyed by content, not path, so a file that was moved or renamed is still recognised. Hashing a 50 MB RAW costs far less than developing it, but it is not free on a full folder listing, so do the lookup when files are queued, not while thumbnails are painted. A path plus size plus mtime shortcut, as OpenArc's backup catalog used, can avoid re-hashing unchanged files. Record the quality score with each encode, since the owner changes it per job.
+        """
+    after [ @raw-autotune.work.port-source-fidelity-rules ]
+    implements [ @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge ]
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
+    author "dk"
+}
+
+record raw-autotune.work.port-phone-import/1 : work {
+    title "Bring OpenArc's phone import into the GUI as a places-sidebar source"
+    state proposed
+    scope [ path "src/bin/raw-autotune-gui/places.rs" ]
+    intent """
+        Getting photos off a phone is the first step of the job this tool does, and nothing else in the owner's projects handles it. OpenArc's phone_backup.rs detects phones over Windows MTP (via its winmtp crate) and Linux mounts, and keeps a per-device manifest so a repeat import fetches only new files. Surface it as a phone entry beside the drives in the places sidebar, Windows-gated as before.
+        """
+    after [ @raw-autotune.work.port-source-fidelity-rules ]
+    implements [ @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge ]
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
+}
+
+record raw-autotune.work.port-source-fidelity-rules/1 : work {
+    title "Port OpenArc's source-fidelity rules and compressed-media passthrough into the GUI encode path"
+    state proposed
+    scope [ path "src/bin/raw-autotune-gui/**", path "src/output.rs" ]
+    intent """
+        An archival converter that silently drops bit depth, gamut or transparency on non-RAW sources defeats its own purpose. Bring over OpenArc's rules: encode at the source's depth, keep greyscale, keep the source colour space when the encoder can signal it, drop alpha only when fully opaque, and store the original when alpha is used. Copy .jxl/.avif inputs unchanged instead of re-encoding them.
+        """
+    note """
+        Port the logic from openarc src/image_source.rs and crates/codecs/jxl.rs; do not copy the modules, which are built around OpenArc's codec crate.
+        """
+    trace [
+        "Milestone checks filter on source_fidelity and passthrough tests that do not exist yet; name the new tests to match, or the gate passes vacuously (AKR-G024).",
+        "GUI quality loss found by reading jobs.rs at 798a50b: hard-coded bit_depth 8, ICC forced to sRGB, no alpha path at all."
+    ]
+    implements [ @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge ]
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
+    supported_by [ @raw-autotune.observation.gui-narrows-non-raw-sources ]
+    author "dk"
+}
+
+record raw-autotune.work.port-video-probe/1 : work {
+    title "Port OpenArc's ffprobe video analyzer to classify videos in a source folder"
+    state proposed
+    scope [ path "src/**" ]
+    intent """
+        Phone folders are half video, and the tool currently ignores them. OpenArc's video_analyzer.rs (about 230 lines, shells out to ffprobe, links no FFmpeg) decides whether a video is inefficiently compressed. Keep that classifier; drop OpenArc's stage-and-wait flow, which blocked the archive until the user encoded videos by hand. Whether to then encode through ffmpeg is a separate question.
+        """
+    trace [
+        "Milestone check filters on a video_probe test that does not exist yet; name the ported tests to match so the gate actually runs something."
+    ]
+    after [ @raw-autotune.work.port-source-fidelity-rules ]
+    implements [
+        @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge,
+        @raw-autotune.decision.videos-are-flagged-not-encoded
+    ]
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
+}
+
 record raw-autotune.work.profiled-purple-sky-experiment/1 : work {
     title "Profiled purple-sky and compression-ratio experiment"
     state completed
@@ -1673,6 +1739,22 @@ record raw-autotune.work.resolve-slice-5-open-questions/2 : work {
         @raw-autotune.question.unfitted-partial-cell-floor
     ]
     supersedes [ @raw-autotune.work.resolve-slice-5-open-questions/1 ]
+}
+
+record raw-autotune.work.retire-openarc/1 : work {
+    title "Retire the OpenArc repository once its keepers have landed here"
+    state proposed
+    scope [ all ]
+    intent """
+        Leaving OpenArc live invites more work on the archiver this merge drops. Once fidelity, phone import and the video probe are ported, archive the OpenArc repository with a README pointing here, close its open pipeline-sink milestone in its own ledger, and leave a last OpenArc build available for anyone who needs to extract an existing .oarc.
+        """
+    after [
+        @raw-autotune.work.port-encode-history,
+        @raw-autotune.work.port-phone-import,
+        @raw-autotune.work.port-video-probe
+    ]
+    implements [ @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge ]
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
 }
 
 record raw-autotune.work.risks-rollback/1 : work {
@@ -2700,6 +2782,21 @@ record raw-autotune.work.spatial-semantic-aq-api/1 : work {
         }
     }
     depends_on [ @raw-autotune.work.encoder-profile-hints-api/1 ]
+}
+
+record raw-autotune.work.split-workspace-and-rename/1 : work {
+    title "Split into a raw-autotune library crate and a renamed application crate"
+    state abandoned
+    scope [ path "Cargo.toml", path "src/**" ]
+    intent """
+        raw-autotune names the RAW developer accurately but not a tool that also converts HEIC, PNG and phone libraries to JPEG XL. Keep the library under its name, so the engine's history and API stay put, and move the GUI and CLI into an application crate carrying the new product name. Doing this before the phone and video ports gives them a home outside the RAW library.
+        """
+    note """
+        Abandoned 2026-11-24: the owner is keeping the raw-autotune name for now, and without a rename the split had no purpose of its own. Phone import and the video probe land in the existing GUI and library instead.
+        """
+    after [ @raw-autotune.work.port-source-fidelity-rules ]
+    implements [ @raw-autotune.decision.raw-autotune-hosts-the-openarc-merge ]
+    part_of [ @raw-autotune.milestone.absorb-openarc ]
 }
 
 record raw-autotune.work.success-criteria/1 : work {
